@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Yamanote Line · Renderer test</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <header>
+    <b>JY</b>
+    <div><h1>Yamanote Line</h1><small>Renderer test</small></div>
+    <span id="backend">Starting…</span>
+  </header>
+  <canvas id="scene" aria-label="3D rail test segment"></canvas>
+  <section aria-label="Live performance" id="hud">
+    <div>FPS<strong id="fps">—</strong></div>
+    <div>Frame ms<strong id="ms">—</strong></div>
+    <div>Draw calls<strong id="calls">—</strong></div>
+    <div>Triangles<strong id="triangles">—</strong></div>
+    <div title="Estimated GPU memory tracked by Three.js">VRAM MB<strong id="memory">—</strong></div>
+  </section>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
