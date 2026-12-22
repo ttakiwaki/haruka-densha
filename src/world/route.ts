@@ -1,6 +1,8 @@
 import { Vector3 } from 'three/webgpu'
 import type { Station } from '../sim/service'
 
+export type { RouteDirection } from '../sim/service'
+
 export interface Stop extends Station {
   name: string
   ll: number[]

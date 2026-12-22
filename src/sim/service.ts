@@ -1,6 +1,8 @@
 import { DT, Train } from './train'
 import { Atc, MAX_SPEED, PATTERN_DECEL } from './atc'
 
+export type RouteDirection = 'sotomawari' | 'uchimawari'
+
 export interface Station { code: string; s: number; nameEn: string }
 export interface Route { lengthM: number; stations: Station[] }
 export const LOOP_SECONDS = 59 * 60
@@ -65,7 +67,13 @@ export class Service {
   private futureTarget = MAX_SPEED
   private upcomingCurve = MAX_SPEED
 
-  constructor(readonly route: Route, readonly profile: Profile, stopCount = route.stations.length, private profileStart = 0) {
+  constructor(
+    readonly route: Route,
+    readonly profile: Profile,
+    stopCount = route.stations.length,
+    private profileStart = 0,
+    readonly direction: RouteDirection = 'sotomawari',
+  ) {
     this.stops = timetable(route).slice(0, stopCount)
     this.scores = this.stops.map(() => new Score())
     this.spacing = route.lengthM / profile.grade.length

@@ -3,6 +3,7 @@ import { loadSource, saveSource } from './source.mjs'
 import { corridor, distance, lerp, round, wrap } from './geo.mjs'
 import { buildLoop, lengthM, count, intervals, samples, step } from './loop.mjs'
 import { validate } from './validate.mjs'
+import { buildUchimawari } from './uchimawari.mjs'
 
 const offline = process.argv.includes('--offline'),
   refresh = process.argv.includes('--refresh')
@@ -222,5 +223,9 @@ const curvature = knots.map((b, i) => {
   return Number((2 * Math.abs(cross) / (chord(a,b)*chord(b,c)*chord(a,c))).toFixed(7))
 })
 write('profile', { grade: knots.map(p => p.grade), curvature })
+// Counter-clockwise metadata is derived from the rendered opposing lane,
+// platform side flags and the compiled seam-consistent chunks.
+const platforms = JSON.parse(readFileSync(new URL('../public/route/platforms.json', import.meta.url), 'utf8'))
+write('uchimawari', buildUchimawari({ chunks, stations, platforms }))
 if (refresh || !existsSync('data/yamanote-osm.json.gz')) saveSource(source)
 console.log(report)

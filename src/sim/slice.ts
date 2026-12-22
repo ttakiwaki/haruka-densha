@@ -1,4 +1,7 @@
-import { Service, type Profile, type Route } from './service'
+import { Service, type Profile, type Route, type RouteDirection } from './service'
+import { parseUchimawariRoute, type UchimawariRouteData } from '../route/uchimawari'
+
+export type { RouteDirection } from './service'
 
 // Rotate station distances into service coordinates. Keep the original profile
 // knots for clockwise starts so curve lookahead is identical at every origin.
@@ -46,4 +49,23 @@ export function tokyoSlice(route: Route, profile: Profile) {
     2,
   )
   return { service, start }
+}
+
+// Counter-clockwise service bound to the compiled inner-track spline. The
+// station table is already in JY order and profile knots follow the same
+// increasing Uchimawari distance, so arbitrary starts only rotate stations
+// and move the profile origin.
+export function uchimawari(data: UchimawariRouteData, code: string | null = null) {
+  const route = parseUchimawariRoute(data)
+  const station = code ? route.stations.find((stop) => stop.code === code) : route.stations[0]
+  if (!station) throw Error('Unknown station ' + code)
+  const start = station.s
+  const service = new Service(
+    rotate({ lengthM: route.lengthM, stations: route.stations }, start),
+    { grade: route.profile.grade, curvature: route.profile.curvature },
+    route.stations.length,
+    start,
+    'uchimawari' satisfies RouteDirection,
+  )
+  return { service, start, direction: 'uchimawari' as const }
 }

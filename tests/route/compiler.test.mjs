@@ -121,7 +121,7 @@ test('offline snapshot alone reproduces every output byte without downloading', 
       cwd,
       env: { ...process.env, PATH: '' },
     })
-    for (const file of ['stations.json', 'profile.json', ...files.map((f) => 'chunks/' + f)]) {
+    for (const file of ['stations.json', 'profile.json', 'uchimawari.json', ...files.map((f) => 'chunks/' + f)]) {
       const path = join(root, file)
       expect(readFileSync(path).equals(readFileSync(join(cwd, path))), file).toBe(true)
     }

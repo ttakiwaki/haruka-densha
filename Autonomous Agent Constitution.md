@@ -55,3 +55,6 @@ You are building a **browser-based, 60–120 fps Japanese commuter train driving
 - Keep all route geometry, building footprints, and station metadata in `public/route/` JSON/binary files—never inline massive coordinate arrays inside `.ts` files.
 - Keep `src/sim/` 100% decoupled from Three.js and DOM APIs so physics tests run instantaneously in Node.
 
+## 6. Git
+
+Never run git push (or modify git remotes). Leave all pushes to the user.
