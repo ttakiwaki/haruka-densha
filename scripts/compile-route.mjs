@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
 import { loadSource, saveSource } from './source.mjs'
 import { corridor, distance, lerp, round, wrap } from './geo.mjs'
 import { buildLoop, lengthM, count, intervals, samples, step } from './loop.mjs'
@@ -61,10 +61,72 @@ function footprintHit(outer) {
   return best
 }
 const xz = ([x, n]) => [x, -n]
+// Long-range sites share the smoothed, scaled track projection. Fit their
+// bases to the same estimated ground level as the nearest city block.
+const landmarks = JSON.parse(readFileSync('data/landmarks.json', 'utf8')).map(site => {
+  const [x, z] = xz(xy(site.ll))
+  const d = p => (p.x - x) ** 2 + (p.z - z) ** 2
+  const closest = knots.reduce((a, b) => d(a) < d(b) ? a : b)
+  const y = round(closest.y - 9.25)
+  if (site.id !== 'meiji') return { ...site, x, y, z }
+  // Western forest edge follows the railway with a setback for the viaduct.
+  const edge = knots.filter((p,i) => i % 4 === 0 && p.s > 6440 && p.s < 7650)
+    .map(p => [round(p.x - x - 32), round(p.y - 9.25 - y), round(p.z - z)])
+  return { ...site, x, y, z, edge }
+})
+const precincts = stations.filter(s => ['JY01','JY03','JY17','JY26'].includes(s.code))
+function reserved(cx, north, radius) {
+  if (landmarks.some(site => site.radius && Math.hypot(cx-site.x, north+site.z) < radius+site.radius)) return true
+  const hit = nearest([cx, north])
+  if (hit.index < 0) return false
+  const s = (hit.index + hit.f) * step
+  const west = cx < knots[hit.index].x
+  if (west && s > 6400-radius && s < 7660+radius) return true
+  for (const stop of precincts) {
+    if (Math.abs(s - stop.s + 100) > 178 + radius) continue
+    const limit = stop.code === 'JY01' && west ? 87 : stop.code === 'JY26' && west ? 140 :
+      stop.code === 'JY17' ? 63 : 48
+    if (hit.distance < radius + limit) return true
+  }
+  return false
+}
+// Keep a few street openings between generic extrusions. Retain footprints,
+// tapering only the roof heights that would close each line of sight.
+const sightlines = [
+  ['tower', 29060, 80, 0.054], ['tower', 29740, 65, 0.062],
+  ['tocho', 7380, 70, 0.073], ['skytree', 20230, 70, 0.067],
+  ['sunshine', 12520, 60, 0.082],
+].map(([name, s, width, slope]) => {
+  const eye = knots[Math.round(s / step)]
+  const target = landmarks.find(l => l.id === name)
+  const dx = target.x-eye.x, dz = target.z-eye.z, length = Math.hypot(dx,dz)
+  return { eye, u: dx/length, v: dz/length, width, slope, length }
+})
+const roofLimits = {}
+function skylineClearance(id, cx, z, radius) {
+  for (const {eye,u,v,width,slope,length} of sightlines) {
+    const x0 = cx-eye.x, z0 = z-eye.z
+    const depth = x0*u + z0*v
+    const margin = Math.abs(x0*v-z0*u)-radius-width
+    if (depth <= 0 || depth > length || margin > 40) continue
+    const h = 8 + Math.max(0,depth-radius)*slope + Math.max(0,margin)*1.7
+    roofLimits[id] = Math.min(roofLimits[id] ?? 190,Math.ceil(h))
+  }
+}
+const spanningBuildings = []
 for (const { id, tags, outer, inner } of source.buildings) {
   const rings = outer.map((r) => r.map(xy))
   const hit = footprintHit(rings)
   if (hit.distance > 300) continue
+  // Check every ring against the closed line, including the service tracks,
+  // platform structures and balconies. A building may span several chunks.
+  if (rings.some(ring => {
+    const xs = ring.map(p => p[0]), ys = ring.map(p => p[1])
+    const centre = [(Math.min(...xs) + Math.max(...xs))/2, (Math.min(...ys) + Math.max(...ys))/2]
+    const radius = Math.hypot(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys))/2
+    skylineClearance(id, centre[0], -centre[1], radius)
+    return nearest(centre).distance < radius + 25 || reserved(centre[0], centre[1], radius)
+  })) spanningBuildings.push(id)
   chunks[owner(hit)].buildings.push({
     id,
     tags,
@@ -109,7 +171,22 @@ for (const way of source.tracks) {
   for (let i = 1; i < line.length; i++) split(line[i - 1], line[i])
 }
 
+// Cover the ends of procedural service tracks where mapped traffic leaves
+// the shared corridor. Preserve every source rail fragment unchanged.
+for (const [line, name] of [['local', '京浜東北線'], ['express', '新幹線']]) {
+  const active = chunks.map(c => c.rails.some(r => r.tags.name?.endsWith(name)))
+  for (const c of chunks) {
+    if (!active[c.id]) continue
+    for (const edge of [-1, 1]) {
+      if (!active[wrap(c.id + edge, count)]) (c.portals ??= []).push({ line, edge })
+    }
+  }
+}
+
 const metadata = {
+  landmarks,
+  roofLimits,
+  spanningBuildings,
   lengthM,
   chunkCount: count,
   rawLength,
@@ -136,5 +213,14 @@ function write(name, data) {
 }
 for (const chunk of chunks) write('chunks/chunk_' + String(chunk.id).padStart(2, '0'), chunk)
 write('stations', metadata)
+// Compact physics profile independent of scenery streaming. Estimate curvature
+// from three points spanning ~40 m to suppress local coordinate noise.
+const curvature = knots.map((b, i) => {
+  const a = knots.at(i - 4), c = knots[(i + 4) % knots.length]
+  const cross = (b.x-a.x)*(c.z-b.z) - (b.z-a.z)*(c.x-b.x)
+  const chord = (p, q) => Math.hypot(p.x-q.x, p.z-q.z)
+  return Number((2 * Math.abs(cross) / (chord(a,b)*chord(b,c)*chord(a,c))).toFixed(7))
+})
+write('profile', { grade: knots.map(p => p.grade), curvature })
 if (refresh || !existsSync('data/yamanote-osm.json.gz')) saveSource(source)
 console.log(report)

@@ -1,0 +1,12 @@
+[
+  { "id": "tower", "ll": [139.7454, 35.6586], "height": 333, "radius": 75 },
+  { "id": "skytree", "ll": [139.8107, 35.7101], "height": 634, "radius": 45 },
+  { "id": "docomo", "ll": [139.7033, 35.6844], "height": 240, "radius": 42 },
+  { "id": "tocho", "ll": [139.6917, 35.6896], "height": 243, "radius": 79 },
+  { "id": "scramble", "ll": [139.7022, 35.6585], "height": 230, "radius": 45 },
+  { "id": "sunshine", "ll": [139.7180, 35.7295], "height": 240, "radius": 55 },
+  { "id": "linkNorth", "ll": [139.73968, 35.63643], "height": 161, "radius": 63 },
+  { "id": "linkSouth", "ll": [139.73920, 35.63456], "height": 158, "radius": 63 },
+  { "id": "nishi", "ll": [139.6938, 35.692], "height": 208, "radius": 0 },
+  { "id": "meiji", "ll": [139.6992, 35.6757], "height": 28, "radius": 0 }
+]

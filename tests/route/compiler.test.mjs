@@ -121,7 +121,7 @@ test('offline snapshot alone reproduces every output byte without downloading', 
       cwd,
       env: { ...process.env, PATH: '' },
     })
-    for (const file of ['stations.json', ...files.map((f) => 'chunks/' + f)]) {
+    for (const file of ['stations.json', 'profile.json', ...files.map((f) => 'chunks/' + f)]) {
       const path = join(root, file)
       expect(readFileSync(path).equals(readFileSync(join(cwd, path))), file).toBe(true)
     }
@@ -129,3 +129,26 @@ test('offline snapshot alone reproduces every output byte without downloading', 
     rmSync(cwd, { recursive: true, force: true })
   }
 }, 20000)
+
+test('landmarks use the rail projection and have exclusive ground footprints', () => {
+  const excluded = new Set(meta.spanningBuildings)
+  const sites = meta.landmarks.filter(s => s.radius)
+  expect(sites.length).toBe(8)
+  for (const site of sites) {
+    const [east,north] = project(site.ll)
+    expect(site.x).toBeCloseTo((east - meta.origin[0]) * meta.scale, 3)
+    expect(site.z).toBeCloseTo(-(north - meta.origin[1]) * meta.scale, 3)
+    expect(Math.min(...path.map(([x,n])=>Math.hypot(site.x-x,site.z+n)))).toBeGreaterThan(site.radius+25)
+  }
+  let collisions = 0
+  for (const {buildings} of chunks) for (const building of buildings) for (const ring of building.outer) {
+    const xs = ring.map(p=>p[0]), zs = ring.map(p=>p[1])
+    const left = Math.min(...xs), right = Math.max(...xs), front = Math.min(...zs), back = Math.max(...zs)
+    for (const {x,z,radius} of sites) {
+      if (Math.hypot(Math.max(0,left-x,x-right),Math.max(0,front-z,z-back)) >= radius) continue
+      collisions++
+      expect(excluded.has(building.id),building.id).toBe(true)
+    }
+  }
+  expect(collisions).toBeGreaterThan(0)
+})

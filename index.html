@@ -4,16 +4,62 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
-  <title>Yamanote Line · Renderer test</title>
+  <title>Yamanote Line · E235-0</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+  <main id="launcher" hidden>
+    <section class="map-panel">
+      <div class="brand"><b>JY</b> 山手線 <span>Yamanote Line</span></div>
+      <svg id="map" viewBox="0 0 400 390" aria-label="Clockwise route map"></svg>
+      <div class="map-key">E235-0 &nbsp; / &nbsp; 11 cars <span>外回り &nbsp; ↻</span></div>
+    </section>
+    <form method="get" action="/">
+      <div class="kicker">Sotomawari &nbsp; / &nbsp; Clockwise</div>
+      <h2>Timetable</h2>
+      <p>34.5 km &nbsp; · &nbsp; 30 stations &nbsp; · &nbsp; 59 min</p>
+      <label>Start and return station<select id="start" name="start" required></select></label>
+      <div class="pair">
+        <label>Departure time<input id="departure" type="time" required value="10:00"></label>
+        <label>Weather<select name="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic showers</option></select></label>
+      </div>
+      <input name="hour" type="hidden">
+      <label>Day–night cycle <output id="multiplier">1×</output>
+        <input name="cycle" type="range" min="1" max="60" value="1">
+      </label>
+      <details><summary id="preview"></summary><ol id="schedule"></ol></details>
+      <button type="submit">Start loop <span>→</span></button>
+      <a href="?slice=tokyo">Short drive &nbsp; · &nbsp; Tokyo → Akihabara ↗</a>
+    </form>
+  </main>
   <header>
     <b>JY</b>
-    <div><h1>Yamanote Line</h1><small>Renderer test</small></div>
-    <span id="backend">Starting…</span>
+    <div><h1>Yamanote Line</h1><small>E235-0 · Ōsaki loop</small></div>
+    <a id="timetable" href="/">Timetable</a><a id="route" href="?slice=tokyo">Tokyo → Akihabara ↗</a><span id="backend">Starting…</span>
   </header>
-  <canvas id="scene" aria-label="3D rail test segment"></canvas>
+  <section id="conditions" aria-label="Environment">
+    <label>Time <output id="sky-time"></output>
+      <input id="hour" aria-label="Time of day" type="range" min="0" max="23.99" step="0.01" value="10">
+    </label>
+    <label>Cycle <output id="rate"></output>
+      <input id="cycle" aria-label="Cycle speed" type="range" min="1" max="60" value="1">
+    </label>
+    <label>Weather
+      <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic showers</option></select>
+    </label>
+    <label>Quality
+      <select id="quality" title="Changing quality restarts the drive"><option value="medium">Medium</option><option value="high">High</option></select>
+    </label>
+  </section>
+  <canvas id="scene" aria-label="E235 cab view"></canvas>
+  <section id="controls" aria-label="Driving controls">
+    <div><output id="handle">N</output><span id="drive"></span></div>
+    <div id="status"></div><div id="clock"></div>
+    <input aria-label="Mascon" id="mascon" type="range" min="-8" max="5" value="0">
+    <div class="scale"><span>EB</span><span>N</span><span>P5</span></div>
+    <small>↑ Power · ↓ Brake · N Coast · Space EB</small>
+    <small>← → Look · H / J Horns · <span id="mute">M Mute</span></small>
+  </section>
   <section aria-label="Live performance" id="hud">
     <div>FPS<strong id="fps">—</strong></div>
     <div>Frame ms<strong id="ms">—</strong></div>
@@ -21,6 +67,7 @@
     <div>Triangles<strong id="triangles">—</strong></div>
     <div title="Estimated GPU memory tracked by Three.js">VRAM MB<strong id="memory">—</strong></div>
   </section>
+  <footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI DEM (processed)</a></footer>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
