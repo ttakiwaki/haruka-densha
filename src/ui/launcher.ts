@@ -2,6 +2,7 @@ import { rotate, type RouteDirection } from '../sim/slice'
 import { timetable } from '../sim/service'
 import { parseUchimawariRoute, type UchimawariRouteData } from '../route/uchimawari'
 import type { Stop } from '../world/route'
+import { createUiSfx } from '../audio/uiSfx'
 import { renderCredits } from './credits'
 import { loadPrefs, savePrefs } from './prefs'
 import {
@@ -87,9 +88,17 @@ export async function launcher() {
   let focusedIndex = 0
   const historyStack: RailView[] = []
 
-  function setActiveMenu(idx: number) {
-    focusedIndex = ((idx % menuButtons.length) + menuButtons.length) % menuButtons.length
+  const prefs = loadPrefs()
+  const uiSfx = createUiSfx(() => prefs.masterVol)
+  const unlockSfx = () => uiSfx.unlock()
+  panel.addEventListener('pointerdown', unlockSfx, { once: true })
+
+  function setActiveMenu(idx: number, withSfx = false) {
+    const next = ((idx % menuButtons.length) + menuButtons.length) % menuButtons.length
+    const changed = next !== focusedIndex
+    focusedIndex = next
     menuButtons.forEach((b, i) => b.classList.toggle('is-active', i === focusedIndex))
+    if (withSfx && changed) uiSfx.hover()
   }
 
   function showView(next: RailView, push = true) {
@@ -102,6 +111,7 @@ export async function launcher() {
 
   function goBack() {
     if (currentView === 'main') return
+    uiSfx.back()
     const prev = historyStack.pop() ?? 'main'
     currentView = prev
     for (const [key, el] of views) el.hidden = key !== prev
@@ -111,16 +121,24 @@ export async function launcher() {
 
   setActiveMenu(0)
   menuButtons.forEach((btn, i) => {
-    btn.addEventListener('mouseenter', () => setActiveMenu(i))
+    btn.addEventListener('mouseenter', () => setActiveMenu(i, true))
     btn.addEventListener('focus', () => setActiveMenu(i))
     btn.addEventListener('click', () => {
+      uiSfx.click()
       const target = btn.dataset.view as RailView | undefined
       if (target) showView(target)
     })
   })
   backBtn.addEventListener('click', goBack)
-  document.getElementById('osm-footer-btn')!.addEventListener('click', () => showView('credits'))
-  document.getElementById('settings-credits-btn')!.addEventListener('click', () => showView('credits'))
+  document.getElementById('osm-footer-btn')!.addEventListener('click', () => {
+    uiSfx.click()
+    showView('credits')
+  })
+  document.getElementById('settings-credits-btn')!.addEventListener('click', () => {
+    uiSfx.click()
+    showView('credits')
+  })
+  panel.querySelector('.quick-slice-link')?.addEventListener('pointerdown', () => uiSfx.depart())
 
   // Load station metadata for the DRIVE drawer
   const form = document.getElementById('drive-form') as HTMLFormElement
@@ -133,13 +151,13 @@ export async function launcher() {
   const strictHidden = form.querySelector<HTMLInputElement>('[name=strictAtc]')!
   const qualityHidden = form.querySelector<HTMLInputElement>('[name=quality]')!
   const opInput = document.getElementById('operation') as HTMLSelectElement
-  const opButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.op-btn'))
-  const segButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.seg-btn'))
+  const opButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.op-btn[data-op]'))
+  const segButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.seg-btn[data-dir]'))
   const chipButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.chip-btn'))
+  const departBtn = form.querySelector<HTMLButtonElement>('.depart-btn')
   const kicker = document.getElementById('direction-kicker')!
 
   // Settings persistence
-  const prefs = loadPrefs()
   const setStrict = document.getElementById('pref-strict-atc') as HTMLInputElement
   const setQuality = document.getElementById('pref-quality') as HTMLSelectElement
   const setMaster = document.getElementById('pref-master-vol') as HTMLInputElement
@@ -167,17 +185,20 @@ export async function launcher() {
   syncPrefInputs()
   opButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      uiSfx.click()
       prefs.operationMode = btn.dataset.op === 'oneman' ? 'oneman' : 'conductor'
       savePrefs({ operationMode: prefs.operationMode })
       syncOpButtons()
     })
   })
   setStrict.onchange = () => {
+    uiSfx.click()
     prefs.strictAtc = setStrict.checked
     savePrefs(prefs)
     syncPrefInputs()
   }
   setQuality.onchange = () => {
+    uiSfx.click()
     prefs.quality = setQuality.value === 'high' ? 'high' : setQuality.value === 'low' ? 'low' : 'medium'
     savePrefs(prefs)
     syncPrefInputs()
@@ -205,10 +226,13 @@ export async function launcher() {
   }
   chipButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      uiSfx.click()
       const p = btn.dataset.preset as WeatherPreset | undefined
       if (p && p in WEATHER_PRESETS) selectChip(p)
     })
   })
+  departBtn?.addEventListener('pointerdown', () => uiSfx.depart())
+  form.querySelector('summary')?.addEventListener('click', () => uiSfx.click())
   selectChip('golden')
 
   const response = await fetch('/route/stations.json')
@@ -287,15 +311,20 @@ export async function launcher() {
     void applyDirection(directionInput.value === 'uchimawari' ? 'uchimawari' : 'sotomawari')
   segButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      uiSfx.click()
       const d = btn.dataset.dir === 'uchimawari' ? 'uchimawari' : 'sotomawari'
       void applyDirection(d)
     })
   })
-  startSelect.onchange = update
+  startSelect.onchange = () => {
+    uiSfx.click()
+    update()
+  }
   cycleInput.oninput = () => {
     cycleOutput.textContent = `${cycleInput.value}×`
   }
   form.onsubmit = () => {
+    uiSfx.depart()
     const ms = Number.isFinite(timeInput.valueAsNumber) ? timeInput.valueAsNumber : 10 * 3600000
     form.querySelector<HTMLInputElement>('[name=hour]')!.value = String(ms / 3600000)
   }
@@ -316,10 +345,10 @@ export async function launcher() {
     if (currentView === 'main' && !inField) {
       if (event.key === 'ArrowDown') {
         event.preventDefault()
-        setActiveMenu(focusedIndex + 1)
+        setActiveMenu(focusedIndex + 1, true)
       } else if (event.key === 'ArrowUp') {
         event.preventDefault()
-        setActiveMenu(focusedIndex - 1)
+        setActiveMenu(focusedIndex - 1, true)
       } else if (event.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A') {
         event.preventDefault()
         menuButtons[focusedIndex]?.click()

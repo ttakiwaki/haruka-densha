@@ -10,6 +10,7 @@ import {
   renderDoorChimeSamples,
 } from '../../src/audio/doors'
 import { Mascon } from '../../src/input/mascon'
+import { UI_SFX_PATTERNS } from '../../src/audio/uiSfx'
 import { Service } from '../../src/sim/service'
 import { getQualityConfig, resolveQualityPreset } from '../../src/ui/quality'
 
@@ -96,4 +97,19 @@ test('pause freezes Mascon input handling cleanly', () => {
   expect(svc.time).toBe(t0)
   expect(svc.train.s).toBe(s0)
   expect(svc.train.v).toBe(v0)
+})
+
+test('main menu UI SFX patterns are defined, short, and unclipped', () => {
+  for (const kind of ['hover', 'click', 'back', 'depart'] as const) {
+    const pattern = UI_SFX_PATTERNS[kind]
+    expect(pattern.length).toBeGreaterThan(0)
+    for (const tone of pattern) {
+      expect(tone.hz).toBeGreaterThan(200)
+      expect(tone.hz).toBeLessThan(4000)
+      expect(tone.duration).toBeGreaterThan(0.01)
+      expect(tone.duration).toBeLessThan(0.5)
+      expect(tone.gain).toBeGreaterThan(0)
+      expect(tone.gain).toBeLessThan(0.25)
+    }
+  }
 })
