@@ -56,7 +56,6 @@ test('Sotomawari test driver streams the entire closed loop', async ({ page }) =
   const errors = monitor(page)
   await page.goto('/')
   await expect(page.locator('#drive-hud')).toBeHidden()
-  await expect(page.locator('#conditions')).toBeHidden()
   await page.screenshot({ path: 'artifacts/phase-6-launcher.png' })
   await page.getByRole('button', { name: /DRIVE/i }).click()
   await expect(page.locator('#start')).toHaveValue('JY24')
@@ -80,9 +79,12 @@ test('Sotomawari test driver streams the entire closed loop', async ({ page }) =
     // would otherwise be cold on spawn but already uploaded on return.
     async function resident() {
       const reset: (() => void)[] = []
-      // Include the fixed skyline buffers that would otherwise upload
-      // lazily as their sites enter the six-kilometre radius.
-      for (const root of [world.root,window.landmarks.root]) root.traverse((o) => {
+      // Include the fixed skyline & commuter buffers that would otherwise upload
+      // lazily on first station stop / six-kilometre radius entry.
+      const roots = [world.root, window.landmarks.root]
+      const pass = (window as unknown as { passengers?: { root: typeof world.root } }).passengers
+      if (pass) roots.push(pass.root)
+      for (const root of roots) root.traverse((o) => {
         const { visible, frustumCulled } = o
         reset.push(() => {
           o.visible = visible

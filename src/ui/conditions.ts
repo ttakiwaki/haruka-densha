@@ -1,54 +1,29 @@
 import { WeatherClock, type Weather } from '../shaders/weather'
+import { loadPrefs } from './prefs'
+import { resolveQualityPreset, type QualityPreset } from './quality'
 
-export function conditions() {
+/**
+ * Reads initial driving conditions strictly from URL parameters and persisted
+ * pre-drive Menu preferences. Mid-game environment/quality/ATC mutation bars
+ * were removed in Phase 8I so gameplay conditions remain locked during a run.
+ */
+export function conditions(): { quality: QualityPreset; high: boolean; clock: WeatherClock } {
   const params = new URLSearchParams(location.search)
+  const prefs = loadPrefs()
   const clock = new WeatherClock()
-  const hour = document.querySelector<HTMLInputElement>('#hour')!
-  const rate = document.querySelector<HTMLInputElement>('#cycle')!
-  const weather = document.querySelector<HTMLSelectElement>('#weather')!
-  const quality = document.querySelector<HTMLSelectElement>('#quality')!
-  const high = params.get('quality') === 'high'
-  quality.value = high ? 'high' : 'medium'
-  if (params.has('hour')) hour.value = params.get('hour')!
-  if (params.has('cycle')) rate.value = params.get('cycle')!
-  if (params.get('weather') === 'rain' || params.get('weather') === 'dynamic')
-    weather.value = params.get('weather')!
-  const initial = Number(params.get('hour'))
-  clock.hour = params.has('hour') && initial >= 0 && initial < 24 ? initial : hour.valueAsNumber
-  clock.speed = rate.valueAsNumber
-  clock.mode = weather.value as Weather
+  const quality = resolveQualityPreset(params.get('quality'), prefs.quality)
+  const initialHour = Number(params.get('hour'))
+  if (params.has('hour') && Number.isFinite(initialHour) && initialHour >= 0 && initialHour < 24) {
+    clock.hour = initialHour
+  }
+  const cycleParam = Number(params.get('cycle'))
+  if (params.has('cycle') && Number.isFinite(cycleParam) && cycleParam >= 1 && cycleParam <= 60) {
+    clock.speed = cycleParam
+  }
+  const weatherParam = params.get('weather')
+  if (weatherParam === 'clear' || weatherParam === 'rain' || weatherParam === 'dynamic') {
+    clock.mode = weatherParam as Weather
+  }
   if (clock.mode === 'rain') clock.rain = clock.wet = 1
-
-  function update() {
-    const minutes = Math.floor(clock.hour * 60)
-    document.getElementById('sky-time')!.textContent =
-      String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
-    document.getElementById('rate')!.textContent = clock.speed + '×'
-    if (document.activeElement !== hour) hour.valueAsNumber = clock.hour
-  }
-  hour.oninput = () => {
-    clock.hour = hour.valueAsNumber
-    update()
-  }
-  rate.oninput = () => {
-    clock.speed = rate.valueAsNumber
-    update()
-  }
-  weather.onchange = () => {
-    clock.mode = weather.value as Weather
-  }
-  quality.onchange = () => {
-    params.set('quality', quality.value)
-    params.set('weather', clock.mode)
-    params.set('cycle', String(clock.speed))
-    params.set('hour', String(clock.hour))
-    location.search = params.toString()
-  }
-  for (const field of [hour, rate]) {
-    field.addEventListener('pointerup', () => field.blur())
-  }
-  weather.addEventListener('change', () => weather.blur())
-  update()
-  setInterval(update, 500)
-  return { high, clock }
+  return { quality, high: quality === 'high', clock }
 }

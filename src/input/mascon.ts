@@ -2,6 +2,7 @@ import { EB } from '../sim/train'
 
 export class Mascon {
   notch = 0
+  paused = false
   private previous = 0
 
   set(value: number) {
@@ -9,6 +10,7 @@ export class Mascon {
   }
 
   key(code: string) {
+    if (this.paused) return false
     switch (code) {
       case 'KeyW': case 'ArrowUp': this.set(this.notch + 1); break
       case 'KeyS': case 'ArrowDown': this.set(this.notch - 1); break
@@ -21,7 +23,7 @@ export class Mascon {
 
   // Standard mapping. D-pad and stick detents fire once per excursion.
   poll(pad?: { axes: readonly number[]; buttons: readonly { pressed: boolean }[] } | null) {
-    if (!pad) {
+    if (this.paused || !pad) {
       this.previous = 0
       return
     }
@@ -39,17 +41,27 @@ export class Mascon {
     const events = new AbortController()
     const options = { signal: events.signal }
     window.addEventListener('keydown', event => {
-      if (event.target instanceof Element && event.target.closest('#conditions, header a') && (event.code.startsWith('Arrow') || event.code === 'Space')) return
+      if (this.paused) return
+      if (event.target instanceof Element && event.target.closest('header a') && (event.code.startsWith('Arrow') || event.code === 'Space')) return
       if (event.altKey || event.ctrlKey || event.metaKey) return
       if (event.repeat && event.code === 'Space') return event.preventDefault()
       if (this.key(event.code)) event.preventDefault()
     }, options)
-    slider.addEventListener('input', () => this.set(slider.valueAsNumber), options)
+    slider.addEventListener('input', () => {
+      if (this.paused) {
+        slider.valueAsNumber = this.notch
+        return
+      }
+      this.set(slider.valueAsNumber)
+    }, options)
     slider.addEventListener('wheel', event => {
+      if (this.paused) return
       event.preventDefault()
       this.set(this.notch - Math.sign(event.deltaY))
     }, { ...options, passive: false })
-    window.addEventListener('blur', () => this.set(EB), options)
+    window.addEventListener('blur', () => {
+      if (!this.paused) this.set(EB)
+    }, options)
     return () => events.abort()
   }
 }

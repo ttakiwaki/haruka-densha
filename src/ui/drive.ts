@@ -3,10 +3,11 @@ import type { Platforms, Stop } from '../world/route'
 import { parseUchimawariRoute, type UchimawariRouteData } from '../route/uchimawari'
 import { clockwise, tokyoSlice, uchimawari } from '../sim/slice'
 import { Mascon } from '../input/mascon'
+import { type OperationMode } from '../sim/departure'
 import { type Profile, type Route } from '../sim/service'
 import { DT, labels } from '../sim/train'
 import { ACTIVE_THEME, applyThemeCssVars } from './theme'
-import { loadPrefs, savePrefs } from './prefs'
+import { loadPrefs } from './prefs'
 
 export type DriveMode = 'sotomawari' | 'uchimawari' | 'slice'
 
@@ -66,20 +67,13 @@ export async function drive() {
 
   const innerByCode = inner && new Map(inner.stations.map((s) => [s.code, s]))
   const stopByCode = new Map<string, Stop>(route.stations.map((s) => [s.code, s]))
-  const link = document.querySelector<HTMLAnchorElement>('#route')!
   const headerSub = document.querySelector('header small')!
   const dirMeta = mode === 'uchimawari' ? theme.directions.secondary : theme.directions.primary
-  if (mode === 'sotomawari') {
-    const origin = service.route.stations[0]
-    headerSub.textContent = `${origin.code === 'JY24' ? 'Ōsaki' : origin.nameEn} loop · ${dirMeta.labelJa}`
-  }
-  if (mode === 'uchimawari') {
+  if (mode === 'sotomawari' || mode === 'uchimawari') {
     const origin = service.route.stations[0]
     headerSub.textContent = `${origin.code === 'JY24' ? 'Ōsaki' : origin.nameEn} loop · ${dirMeta.labelJa}`
   }
   if (mode === 'slice') {
-    link.href = '/'
-    link.textContent = 'Ōsaki loop ↗'
     headerSub.textContent = 'Tokyo → Akihabara'
   }
 
@@ -92,34 +86,10 @@ export async function drive() {
       : strictParam === '0' || strictParam === 'false'
         ? false
         : prefs.strictAtc
-
-  // Add opt-in #strict-atc checkbox inside #conditions strip
-  const conditionsBar = document.getElementById('conditions')
-  if (conditionsBar && !document.getElementById('strict-atc')) {
-    const label = document.createElement('label')
-    label.title = 'Enforce strict D-ATC B7/EB speed caps (off = advisory indicator)'
-    label.style.display = 'flex'
-    label.style.alignItems = 'center'
-    label.style.gap = '4px'
-    label.style.whiteSpace = 'nowrap'
-    label.style.cursor = 'pointer'
-    const checkbox = document.createElement('input')
-    checkbox.id = 'strict-atc'
-    checkbox.type = 'checkbox'
-    checkbox.checked = service.strictAtc
-    checkbox.style.width = 'auto'
-    checkbox.style.height = 'auto'
-    checkbox.style.display = 'inline-block'
-    checkbox.style.margin = '0'
-    checkbox.onchange = () => {
-      service.strictAtc = checkbox.checked
-      savePrefs({ strictAtc: service.strictAtc })
-      checkbox.blur()
-      ride.onDisplay(input.notch)
-    }
-    label.append(checkbox, document.createTextNode('Strict ATC'))
-    conditionsBar.append(label)
-  }
+  const opParam = params.get('operation')?.toLowerCase()
+  const operationMode: OperationMode =
+    opParam === 'oneman' || opParam === 'conductor' ? opParam : prefs.operationMode
+  service.operationMode = operationMode
 
   // Overrun toast (pre-rendered in index.html)
   const toast = document.getElementById('overrun-toast')!
@@ -174,6 +144,14 @@ export async function drive() {
   let last = performance.now()
   let remainder = 0
   let started = false
+  let paused = false
+
+  function setPaused(next: boolean) {
+    if (paused === next) return
+    paused = next
+    input.paused = paused
+    if (!paused) last = performance.now()
+  }
 
   const ride = {
     mode,
@@ -188,6 +166,8 @@ export async function drive() {
     platforms,
     input,
     advance,
+    setPaused,
+    get paused() { return paused },
     showOverrunToast,
     onDisplay: (_notch: number) => {},
     onAudioSync: () => {},
@@ -195,10 +175,21 @@ export async function drive() {
   }
 
   window.addEventListener('keydown', (event) => {
+    if (paused || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    const tag = (event.target as HTMLElement | null)?.tagName
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
     if (event.code === 'KeyR' && service.skipOverrun()) input.set(0)
+    if (event.code === 'KeyD' && service.requestDoorClose()) {
+      ride.onAudioSync()
+      ride.onDisplay(input.notch)
+    }
   })
 
   function advance(now: number) {
+    if (paused) {
+      last = now
+      return
+    }
     if (input.notch > 0) started = true
     if (started) remainder += Math.max(0, Math.min(0.25, (now - last) / 1000)) * ride.rate
     last = now
@@ -251,7 +242,13 @@ export async function drive() {
               ? mode === 'slice'
                 ? 'Arrived'
                 : 'Loop complete'
-              : `Depart in ${Math.ceil(service.departureIn)} s`
+              : service.awaitingOneManClose
+                ? 'One-Man · [D] Close'
+                : service.departure.phase === 'closing'
+                  ? 'Doors closing…'
+                  : service.departure.phase === 'doorclose'
+                    ? 'Closing doors…'
+                    : `Depart in ${Math.ceil(service.departureIn)} s`
             : `${remaining >= 0 ? 'ETD ' : 'Late '}${Math.ceil(Math.abs(remaining))} s` +
               (service.strictAtc
                 ? service.atc.brake > 0
@@ -261,9 +258,6 @@ export async function drive() {
                     : ''
                 : '')
     clock.classList.toggle('is-alert', service.strictAtc && (service.atc.brake > 0 || service.atc.emergency))
-
-    const strictBox = document.getElementById('strict-atc') as HTMLInputElement | null
-    if (strictBox && strictBox.checked !== service.strictAtc) strictBox.checked = service.strictAtc
 
     // Next station bar + door side
     const nextCode = service.next.code
@@ -317,25 +311,33 @@ export async function drive() {
         ? `${score.cm} cm  ·  ${score.seconds.toFixed(1)} s  ·  Comfort ${Math.round(score.comfort)}`
         : `${dist <= 200 && dist >= -10 ? dist.toFixed(1) : Math.round(dist)} m`)
 
-    // Slim top-center station pilot-lamp status banner
+    // Slim top-center station pilot-lamp status banner (dark frosted-glass)
     const showBanner = service.waiting && !service.overrun && !service.complete
     if (showBanner) {
       banner.hidden = false
       const ready = service.pilotLamp && !isFinal
+      const oneManPrompt = service.awaitingOneManClose && !isFinal
       banner.classList.toggle('is-visible', true)
       banner.classList.toggle('is-ready', ready || isFinal)
+      banner.classList.toggle('is-oneman', oneManPrompt)
       if (isFinal) {
         bannerJa.textContent = '終点到着'
         bannerEn.textContent = mode === 'slice' ? 'Arrived at terminal' : 'Loop complete'
       } else if (ready) {
         bannerJa.textContent = '出発可 · 知らせ灯点灯'
         bannerEn.textContent = 'Ready to depart'
+      } else if (oneManPrompt) {
+        bannerJa.textContent = 'ワンマン停車中 · [D] 戸閉'
+        bannerEn.textContent = 'Close Doors'
+      } else if (service.departure.phase === 'closing' || service.departure.phase === 'doorclose') {
+        bannerJa.textContent = 'ドアが閉まります'
+        bannerEn.textContent = 'Doors closing'
       } else {
         bannerJa.textContent = '駅停車中 · 知らせ灯点灯をお待ちください'
         bannerEn.textContent = 'Wait for pilot lamp'
       }
     } else {
-      banner.classList.remove('is-visible')
+      banner.classList.remove('is-visible', 'is-oneman')
       if (!banner.hidden && service.train.v > 0.2) banner.hidden = true
     }
   }, 50)

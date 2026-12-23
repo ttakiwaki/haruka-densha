@@ -11,7 +11,6 @@ test('advisory default, opt-in strict D-ATC toggle, and automatic overrun telepo
   // Default mode is advisory (strictAtc: false) — cruising overspeed does not slam B7.
   const defaultStrict = await page.evaluate(() => window.ride.service.strictAtc)
   expect(defaultStrict).toBe(false)
-  await expect(page.locator('#strict-atc')).not.toBeChecked()
   await page.evaluate(() => {
     const { ride } = window
     ride.service.train.v = 26
@@ -21,8 +20,10 @@ test('advisory default, opt-in strict D-ATC toggle, and automatic overrun telepo
   await page.waitForTimeout(150)
   expect(await page.evaluate(() => window.ride.service.atc.brake)).toBe(0)
 
-  // Opt-in strict D-ATC toggle enables reactive B7 supervision & red cab indicator.
-  await page.locator('#strict-atc').check()
+  // Strict D-ATC mode (set via Menu Settings / URL ?strictAtc=1) enforces reactive B7 supervision.
+  await page.evaluate(() => {
+    window.ride.service.strictAtc = true
+  })
   await expect(page.locator('#clock')).toContainText('ATC B7')
   await page.screenshot({ path: 'artifacts/manual-atc.png' })
 

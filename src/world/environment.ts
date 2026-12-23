@@ -1,5 +1,6 @@
 import { Color, Matrix4, Vector3 } from 'three/webgpu'
 import { Batch, type Builder } from './batch'
+import { buildCutEmbankments } from './embankment'
 import { MeshAcc, pointInRingXZ, ringArea, ringBounds } from './envGeometry'
 import { Lanes, opposing, pitch as step } from './lanes'
 import { span, wrap, type Platforms, type Stop } from './route'
@@ -11,10 +12,6 @@ const GREEN_COLORS: Record<string, [number, number]> = {
   cemetery: [0x515d47, -9.15],
   grass: [0x546c3c, -9.18],
 }
-
-// Famous Yamanote recessed cutting / bluff corridors (chunk IDs).
-const CUT_CHUNKS = new Set([1, 2, 3, 4, 5, 6, 7, 31, 32, 33, 34, 35, 39, 40, 41, 42, 43, 44])
-const HERO_SKIP = new Set(['JY01', 'JY17', 'JY26'])
 
 export function buildEnvironment(
   b: Builder,
@@ -93,9 +90,7 @@ export function buildEnvironment(
     batch.add(mtx, hex)
   }
 
-  // Trackside acoustic noise barriers (curved 2-knot segments), cabinets & cut embankments.
-  const isCut =
-    CUT_CHUNKS.has(chunk.id) || chunk.structures.some((s) => s.tags.cutting || s.tags.embankment)
+  // Trackside acoustic noise barriers (curved 2-knot segments), cabinets & solid cut embankments.
   for (let i = 0; i < 100; i += 2) {
     const s = chunk.id * span + (i + 1) * step
     if (!nearStation(s, 22)) {
@@ -106,7 +101,6 @@ export function buildEnvironment(
       if (i % 20 === 0) {
         b.at(i + 1)
         const inner = lanes.x(opposing, i + 1)
-        // Signal/power relay cabinets mounted strictly outside track envelopes.
         b.box(b.metal, -3.55, 0.65, 1.5, 0.76, 1.45, 1.2, 0xc3c8c4)
         b.box(b.metal, -3.55, 1.4, 1.5, 0.84, 0.08, 1.3, 0x626b70)
         if (lanes.count === 2) {
@@ -115,71 +109,7 @@ export function buildEnvironment(
       }
     }
   }
-  if (isCut) {
-    for (let i = 0; i < 100; i += 10) {
-      const s = chunk.id * span + (i + 5) * step
-      const inStation = nearStation(s, 22)
-      const inHero = stops.some(
-        (st) => HERO_SKIP.has(st.code) && Math.abs(wrap(st.s - s + 17250) - 17250 - 105) < 165,
-      )
-      if (inHero) continue
-      const kMid = track[Math.min(track.length - 1, i + 5)]
-      // Open the retaining wall cleanly where the line spans a river or canal (e.g. Meguro River).
-      const nearRiver = (env?.rivers ?? []).some((rv) =>
-        rv.p.some(([rx, rz]) => Math.hypot(rx - kMid.x, rz - kMid.z) < rv.w + 26),
-      )
-      if (nearRiver) continue
-      const inner = lanes.x(opposing, i + 5)
-      b.at(i + 5)
-      const rightWall = lanes.count === 4 ? 27.6 : lanes.count === 3 ? 22.4 : inner + 8.6
-      const leftWall = -15.6
-      const sides: [number, number][] = inStation ? [[rightWall, 1]] : [[leftWall, -1], [rightWall, 1]]
-      const next = track[Math.min(track.length - 1, i + 7)]
-      const prev = track[Math.max(0, i + 3)]
-      const tx = next.x - prev.x, tz = next.z - prev.z, th = Math.hypot(tx, tz) || 1
-      const ux = -tz / th, uz = tx / th
-      const k0 = track[Math.min(track.length - 1, i)]
-      const k1 = track[Math.min(track.length - 1, i + 10)]
-      // Compute local perpendiculars at k0 and k1 so curved embankment strips stitch cleanly across seams.
-      const p0 = track[Math.max(0, i - 1)], n0 = track[Math.min(track.length - 1, i + 1)]
-      const t0x = n0.x - p0.x, t0z = n0.z - p0.z, h0 = Math.hypot(t0x, t0z) || 1
-      const u0x = -t0z / h0, u0z = t0x / h0
-      const p1 = track[Math.max(0, i + 9)], n1 = track[Math.min(track.length - 1, i + 11)]
-      const t1x = n1.x - p1.x, t1z = n1.z - p1.z, h1 = Math.hypot(t1x, t1z) || 1
-      const u1x = -t1z / h1, u1z = t1x / h1
-      const isCutStart = i === 0 && !CUT_CHUNKS.has((chunk.id + 69) % 70)
-      const isCutEnd = i === 90 && !CUT_CHUNKS.has((chunk.id + 1) % 70)
-      for (const [wx, sgn] of sides) {
-        // Sloped concrete retaining wall seated low with overlap so seams stay sealed.
-        const wallH = isCutStart || isCutEnd ? 6.2 : 8.6
-        const wallY = isCutStart || isCutEnd ? -6.2 : -5.0
-        b.box(b.structure, wx, wallY, 0, 1.4, wallH, step * 10.45, 0x8a8981, sgn * 0.22)
-        b.box(b.metal, wx - sgn * 0.85, -0.5, 0, 0.1, 0.82, step * 10.45, 0x525c60)
-        // Green textured embankment slope stitched smoothly across curves and chunk boundaries.
-        const eIn = wx + sgn * 0.6
-        const eOut = wx + sgn * 12.5
-        const yIn0 = k0.y - origin.y - 0.85
-        const yOut0 = k0.y - origin.y + (isCutStart ? -0.45 : 0.55)
-        const yIn1 = k1.y - origin.y - 0.85
-        const yOut1 = k1.y - origin.y + (isCutEnd ? -0.45 : 0.55)
-        const a0x = k0.x - ox, a0z = k0.z - oz, a1x = k1.x - ox, a1z = k1.z - oz
-        const hex = 0x456333
-        if (sgn > 0) {
-          ground.tri(a0x + u0x * eIn, yIn0, a0z + u0z * eIn, a1x + u1x * eOut, yOut1, a1z + u1z * eOut, a1x + u1x * eIn, yIn1, a1z + u1z * eIn, hex)
-          ground.tri(a0x + u0x * eIn, yIn0, a0z + u0z * eIn, a0x + u0x * eOut, yOut0, a0z + u0z * eOut, a1x + u1x * eOut, yOut1, a1z + u1z * eOut, hex)
-        } else {
-          ground.tri(a0x + u0x * eIn, yIn0, a0z + u0z * eIn, a1x + u1x * eIn, yIn1, a1z + u1z * eIn, a1x + u1x * eOut, yOut1, a1z + u1z * eOut, hex)
-          ground.tri(a0x + u0x * eIn, yIn0, a0z + u0z * eIn, a1x + u1x * eOut, yOut1, a1z + u1z * eOut, a0x + u0x * eOut, yOut0, a0z + u0z * eOut, hex)
-        }
-        // Embankment shrubs/trees firmly planted into the green slope.
-        const px = kMid.x + ux * (wx + sgn * 5.8)
-        const pz = kMid.z + uz * (wx + sgn * 5.8)
-        if (railClear(px, pz, 1)) {
-          addTree(px - ox, kMid.y - origin.y - 0.25, pz - oz, 3.6 + rand() * 2.2, 4.2 + rand() * 3.8)
-        }
-      }
-    }
-  }
+  buildCutEmbankments(b, lanes, stops, ground, nearStation, railClear, addTree, rand)
 
   if (env) {
     // 1. Greenery polygons (parks, woods, gardens, cemeteries, grass) + urban trees.

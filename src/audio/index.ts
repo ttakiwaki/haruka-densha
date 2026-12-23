@@ -53,7 +53,7 @@ export function announcements(ctx: AudioContext, master: AudioNode, direction: R
     activeMelody?.stop(fadeSeconds)
     activeMelody = undefined
   }
-  async function trigger(code: string, kind: Cue) {
+  async function trigger(code: string, kind: Cue, loop = false) {
     if (kind === 'melody') {
       const id = ++melodySequence
       let buffer: AudioBuffer
@@ -70,7 +70,7 @@ export function announcements(ctx: AudioContext, master: AudioNode, direction: R
       if (id !== melodySequence) return
       activeMelody?.stop(0.02)
       // Route melodies through the platform-speaker EQ + reverb bus.
-      activeMelody = playFadable(buses.pa, buffer)
+      activeMelody = playFadable(buses.pa, buffer, ctx.currentTime, loop)
       return buffer.duration
     }
     const id = ++voiceSequence
@@ -91,11 +91,21 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   const audio = new AudioContext()
   void audio.suspend()
   let engine: Awaited<ReturnType<typeof sound>> | undefined
-  let muted = false, soft = false, air = false, started = false
+  let muted = false, soft = false, air = false, started = false, paused = false
 
   function unlock() {
+    if (paused) return
     if (!started || audio.state === 'suspended') void audio.resume()
     started = true
+  }
+
+  function setPaused(next: boolean) {
+    paused = next
+    if (paused) {
+      if (audio.state === 'running') void audio.suspend()
+    } else if (started && audio.state === 'suspended') {
+      void audio.resume()
+    }
   }
 
   const limiter = audio.createDynamicsCompressor()
@@ -113,7 +123,7 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   let lastChorusEvent = ride.service.departure.chorusEvents
   let lastCutEvent = ride.service.departure.cutEvents
   function syncDeparture() {
-    if (!started || audio.state !== 'running') return
+    if (paused || !started || audio.state !== 'running') return
     const { departure } = ride.service
     const teleported = ride.service.overrunTeleports !== lastOverrunTeleports
     if (teleported) lastOverrunTeleports = ride.service.overrunTeleports
@@ -124,7 +134,7 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
     if (departure.chorusEvents !== lastChorusEvent) {
       lastChorusEvent = departure.chorusEvents
       if (departure.phase === 'chorus2' && departure.stopCode) {
-        void trigger(departure.stopCode, 'melody').catch(console.error)
+        void trigger(departure.stopCode, 'melody', false).catch(console.error)
       }
     }
     const doorKind = doorCoord.update(ride.service.doorsOpen, departure.phase, teleported)
@@ -134,7 +144,11 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   const cues = new Cues(
     ride.dir < 0,
     (code, kind) => {
-      void trigger(code, kind).catch(console.error)
+      const loopMelody =
+        kind === 'melody' &&
+        ride.service.waiting &&
+        ride.service.operationMode === 'oneman'
+      void trigger(code, kind, loopMelody).catch(console.error)
     },
     ride.mode === 'uchimawari',
   )
@@ -145,7 +159,7 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
     engine.horn(true, air)
     if (import.meta.env.DEV) Object.assign(window, { audio, engine, trigger, master, doorAudio, doorCoord })
     setInterval(() => {
-      if (!started || audio.state !== 'running') return
+      if (paused || !started || audio.state !== 'running') return
       const s = ride.inner
         ? uchimawariCwAt(ride.inner, ride.service.position)
         : wrap(ride.start + ride.dir * ride.service.train.s)
@@ -169,7 +183,9 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.code === 'Escape') return
     unlock()
+    if (paused) return
     if (event.code === 'KeyH') {
       soft = true
       engine?.horn(false, true)
@@ -181,7 +197,8 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
     if (event.code === 'KeyM') {
       muted = !muted
       master.gain.setTargetAtTime(muted ? 0 : 0.72, audio.currentTime, 0.02)
-      document.getElementById('mute')!.textContent = muted ? 'M Unmute' : 'M Mute'
+      const muteEl = document.getElementById('mute')
+      if (muteEl) muteEl.textContent = muted ? 'M Unmute' : 'M Mute'
     }
   })
   function release(code?: string) {
@@ -196,4 +213,5 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   }
   window.addEventListener('keyup', event => release(event.code))
   window.addEventListener('blur', () => release())
+  return { setPaused, audio }
 }

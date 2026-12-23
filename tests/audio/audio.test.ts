@@ -107,11 +107,8 @@ test.each([false,true])('strictly sequenced cues with zero melody/PA overlap, in
   }
   expect(events).toEqual(run.stops.flatMap(({code}, i) => {
     const prev = run.route.stations[i].code
-    // 1-chorus stops play solo closing PA after Chorus 1; 2-chorus stops skip closing PA.
-    const isOneChorus = i === 0 || (Number.parseInt(prev.replace(/\D/g, ''), 10) % 2 !== 0)
-    return isOneChorus
-      ? [prev+'-melody',prev+(inner?'-inner':'-platform'),code+'-next',code+'-arrival']
-      : [prev+'-melody',code+'-next',code+'-arrival']
+    // Every stop (both 1-chorus and 2-chorus) now plays solo closing PA after melody finishes.
+    return [prev+'-melody',prev+(inner?'-inner':'-platform'),code+'-next',code+'-arrival']
   }))
 })
 

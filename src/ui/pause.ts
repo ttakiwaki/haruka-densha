@@ -1,15 +1,10 @@
-import type { Service } from '../sim/service'
-import { savePrefs } from './prefs'
-
 export function installDrivingShortcuts(
-  service: Service,
-  onDisplay: () => void,
+  onPauseChange: (paused: boolean) => void,
   onEndRun?: () => void,
 ) {
   const hudStats = document.getElementById('hud')!
   const pauseMenu = document.getElementById('pause-menu')!
   const pauseResume = document.getElementById('pause-resume')!
-  const pauseStrict = document.getElementById('pause-strict-atc') as HTMLInputElement
   const pauseMute = document.getElementById('pause-mute')!
   const pauseHud = document.getElementById('pause-hud')!
   const pauseStats = document.getElementById('pause-stats')!
@@ -30,12 +25,11 @@ export function installDrivingShortcuts(
   }
 
   function setPaused(next: boolean) {
+    if (paused === next) return
     paused = next
     pauseMenu.hidden = !paused
-    if (paused) {
-      pauseStrict.checked = service.strictAtc
-      pauseResume.focus()
-    }
+    onPauseChange(paused)
+    if (paused) pauseResume.focus()
   }
 
   function toggleMute() {
@@ -43,13 +37,6 @@ export function installDrivingShortcuts(
   }
 
   pauseResume.addEventListener('click', () => setPaused(false))
-  pauseStrict.addEventListener('change', () => {
-    service.strictAtc = pauseStrict.checked
-    const box = document.getElementById('strict-atc') as HTMLInputElement | null
-    if (box) box.checked = service.strictAtc
-    savePrefs({ strictAtc: service.strictAtc })
-    onDisplay()
-  })
   pauseMute.addEventListener('click', toggleMute)
   pauseHud.addEventListener('click', () => {
     toggleHud()
@@ -63,7 +50,6 @@ export function installDrivingShortcuts(
     setPaused(false)
     onEndRun?.()
   })
-  document.getElementById('mute')?.addEventListener('click', toggleMute)
   pauseMenu.addEventListener('click', (event) => {
     if (event.target === pauseMenu) setPaused(false)
   })
@@ -77,16 +63,20 @@ export function installDrivingShortcuts(
       setPaused(!paused)
       return
     }
+    if (paused && event.code === 'Space') {
+      event.preventDefault()
+      return
+    }
     if (event.code === 'F3') {
       event.preventDefault()
       toggleStats()
       return
     }
-    if (event.code === 'KeyV' && !inInput && !event.repeat) {
+    if (event.code === 'KeyV' && !paused && !inInput && !event.repeat) {
       event.preventDefault()
       toggleHud()
     }
   })
 
-  return { toggleHud, toggleStats, setPaused }
+  return { toggleHud, toggleStats, setPaused, isPaused: () => paused }
 }

@@ -28,6 +28,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import { aspect, elapsed, lookAngle, night, rain, shaftTint, wet, wiperPhase } from './sky'
+import type { QualityConfig } from '../ui/quality'
 
 // Two independent layers, sheared by wind and staggered by column.
 // Apply after temporal resolve so fast streaks don't leave ghost trails.
@@ -93,11 +94,13 @@ export function pipeline(
   scene: Scene,
   camera: PerspectiveCamera,
   sun: DirectionalLight,
-  high: boolean,
+  quality: QualityConfig | boolean,
 ) {
+  const high = typeof quality === 'boolean' ? quality : quality.postFx
+  const shadows = typeof quality === 'boolean' ? quality : quality.shadows
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.04
-  renderer.shadowMap.enabled = high
+  renderer.shadowMap.enabled = shadows
   const beauty = pass(scene, camera)
   const color = beauty.getTextureNode()
   const depth = beauty.getTextureNode('depth')

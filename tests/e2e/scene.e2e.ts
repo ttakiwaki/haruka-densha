@@ -9,7 +9,9 @@ test('WebGPU renders consecutive HUD samples without errors', async ({ page }) =
   await page.goto('/?start=JY24')
   await expect(page.locator('#backend')).toHaveText('WebGPU')
   await page.waitForFunction(() => Number(document.querySelector('#hud')?.getAttribute('data-samples')) >= 3)
-  const [fps, ms, calls, triangles, memory] = (await page.locator('#hud strong').allTextContents()).map(Number)
+  const [fps, ms, calls, triangles, memory] = (
+    await page.locator('#fps, #ms, #calls, #triangles, #memory').allTextContents()
+  ).map(Number)
   await page.screenshot({ path: 'artifacts/phase-3-osaki.png' })
   console.log({ fps, ms, calls, triangles, memory, errors })
   expect(errors).toEqual([])

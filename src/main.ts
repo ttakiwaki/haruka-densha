@@ -10,6 +10,7 @@ import { atmosphere } from './shaders/sky'
 import { pipeline } from './shaders/pipeline'
 import { conditions } from './ui/conditions'
 import { installDrivingShortcuts } from './ui/pause'
+import { getQualityConfig } from './ui/quality'
 import { createStopFeedback } from './ui/scorecard'
 import { applyThemeCssVars } from './ui/theme'
 import { FrameMeter } from './ui/meter'
@@ -24,22 +25,19 @@ async function run() {
   applyThemeCssVars()
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
   const backend = document.getElementById('backend')!
+  const qualityReadout = document.getElementById('hud-quality')
   const settings = conditions()
-  const renderer = new WebGPURenderer({ canvas, antialias: !settings.high })
+  const initialConfig = getQualityConfig(settings.quality, true)
+  const renderer = new WebGPURenderer({ canvas, antialias: initialConfig.antialias })
   const [ride, m] = await Promise.all([drive(), materials(), renderer.init()])
   renderer.initTexture(m.neon.map!)
   const { service, input } = ride
   const scene = new Scene()
   const camera = new PerspectiveCamera(61, 1, 0.25, 6800)
-  if (!('isWebGPUBackend' in renderer.backend)) {
-    const quality = document.querySelector<HTMLSelectElement>('#quality')!
-    quality.value = 'medium'
-    quality.disabled = true
-    quality.title = 'High requires WebGPU'
-    settings.high = false
-  }
-  const high = settings.high
-  const sky = atmosphere(scene, camera, high)
+  const isWebGPU = 'isWebGPUBackend' in renderer.backend
+  const qCfg = getQualityConfig(settings.quality, isWebGPU)
+  settings.high = qCfg.effectivePreset === 'high'
+  const sky = atmosphere(scene, camera, qCfg)
   const world = new Stream(
     ride.start,
     ride.dir,
@@ -48,11 +46,11 @@ async function run() {
     ride.platforms,
     ride.excluded,
     ride.roofLimits,
-    high ? 1350 : 1200,
+    qCfg.range,
     ride.inner,
   )
   await world.sync(0)
-  installAudio(ride, world, settings.clock)
+  const audioCtrl = installAudio(ride, world, settings.clock)
   const traffic = ride.mode !== 'slice' ? new Traffic(world, ride.stops, ride.mode === 'uchimawari') : undefined
   if (traffic) scene.add(traffic.root)
   const passengers = new Passengers(
@@ -67,11 +65,12 @@ async function run() {
   interior.add(sky.beam, sky.beam.target)
   const look = cabLook(camera, interior)
   instruments(input.notch)
-  const render = pipeline(renderer, scene, camera, sky.sun, high)
+  const render = pipeline(renderer, scene, camera, sky.sun, qCfg)
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(2100000 / (width * height))))
+    const pixelRatio = Math.min(devicePixelRatio, qCfg.maxDpr, Math.sqrt(qCfg.maxPixels / (width * height)))
+    renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
@@ -82,8 +81,14 @@ async function run() {
   const meter = new FrameMeter()
   const { info } = renderer
   info.autoReset = false
-  backend.textContent = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'
+  const backendName = isWebGPU ? 'WebGPU' : 'WebGL2'
+  backend.textContent = backendName
   backend.className = 'ready'
+  if (qualityReadout) {
+    qualityReadout.textContent = qCfg.downgradedForWebGL2
+      ? `${qCfg.effectivePreset} (${backendName})`
+      : qCfg.effectivePreset
+  }
   let displayTick = service.ticks
   let previousNotch = input.notch
   let previousGate = service.departure.stateKey
@@ -99,7 +104,22 @@ async function run() {
     void world.sync(service.train.s)
   }, 100)
 
-  const stats = { time: 0, frames: 0, peakCalls: 0, peakMB: 0 }
+  const stats = {
+    time: 0,
+    frames: 0,
+    peakCalls: 0,
+    peakMB: 0,
+    backend: backendName,
+    quality: qCfg.effectivePreset,
+    requestedQuality: qCfg.preset,
+    downgradedForWebGL2: qCfg.downgradedForWebGL2,
+    range: qCfg.range,
+    shadows: qCfg.shadows,
+    shadowMapSize: qCfg.shadowMapSize,
+    postFx: qCfg.postFx,
+    maxDpr: qCfg.maxDpr,
+    pixelRatio: renderer.getPixelRatio(),
+  }
   let lastOverrunTeleports = service.overrunTeleports
   let heroOverride:
     | {
@@ -235,37 +255,40 @@ async function run() {
     }
   }
   await renderer.setAnimationLoop((now) => {
-    const dt = Math.max(0, Math.min(0.25, (now - stats.time) * 0.001))
+    const paused = ride.paused
+    const dt = paused ? 0 : Math.max(0, Math.min(0.25, (now - stats.time) * 0.001))
     const before = service.time
     ride.advance(now)
-    if (service.overrunTeleports !== lastOverrunTeleports) {
+    if (!paused && service.overrunTeleports !== lastOverrunTeleports) {
       lastOverrunTeleports = service.overrunTeleports
       input.set(0)
       ride.showOverrunToast(service.lastOverrunCode)
       world.resync(service.train.s, camera)
       previousGate = -1
     }
-    ride.onAudioSync()
+    if (!paused) ride.onAudioSync()
     if (previousGate !== service.departure.stateKey) {
       displayTick = service.ticks
       previousNotch = input.notch
       previousGate = service.departure.stateKey
       instruments(input.notch)
     }
-    const delta = service.time - before || dt
-    settings.clock.advance(dt, delta)
-    wipe(settings.clock.sweep)
+    const delta = paused ? 0 : service.time - before || dt
+    if (!paused) {
+      settings.clock.advance(dt, delta)
+      wipe(settings.clock.sweep)
+    }
     if (heroOverride?.active) {
       world.follow(heroOverride.followS, camera)
       heroOverride.apply(camera)
-    } else {
+    } else if (!paused) {
       look.restore()
       world.follow(service.train.s, camera)
       look.apply(dt)
     }
     landmarks.update(world.origin.anchor, camera.position)
-    if (!heroOverride?.active) traffic?.update(world.cw, delta)
-    passengers.update(world, service, settings.clock.rain, dt)
+    if (!paused && !heroOverride?.active) traffic?.update(world.cw, delta)
+    if (!paused) passengers.update(world, service, settings.clock.rain, dt)
     feedback.sync()
     info.reset()
     sky.update(settings.clock)
@@ -273,13 +296,22 @@ async function run() {
     redraw.value = 0
     stats.time = now
     stats.frames++
+    stats.pixelRatio = renderer.getPixelRatio()
     stats.peakCalls = Math.max(stats.peakCalls, info.render.drawCalls)
     stats.peakMB = Math.max(stats.peakMB, info.memory.total / 1e6)
-    meter.tick(now)
+    if (!paused) meter.tick(now)
   })
-  installDrivingShortcuts(service, () => ride.onDisplay(input.notch), () => feedback.showScorecard())
+  installDrivingShortcuts(
+    (paused) => {
+      ride.setPaused(paused)
+      audioCtrl.setPaused(paused)
+    },
+    () => feedback.showScorecard(),
+  )
   // Keep DOM writes and number formatting off the animation loop.
   const hud = document.getElementById('hud')!
+  hud.dataset.quality = qCfg.effectivePreset
+  hud.dataset.backend = backendName
   setInterval(() => {
     if (!meter.samples) return
     document.getElementById('fps')!.textContent = meter.fps.toFixed(0)

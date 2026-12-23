@@ -87,7 +87,7 @@ test('compact in-cab telemetry HUD, station pilot-lamp banner, V/F3/Esc shortcut
   await page.waitForFunction(() => window.stats.frames >= 100)
 
   // Verify no OSM watermark anywhere in the driving screen
-  const bodyText = await page.locator('#drive-hud, header, #conditions, #station-banner').allTextContents()
+  const bodyText = await page.locator('#drive-hud, header, #station-banner').allTextContents()
   expect(bodyText.join(' ')).not.toContain('OpenStreetMap')
 
   // Cruising view

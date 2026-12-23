@@ -119,42 +119,57 @@ test('Uchimawari voices, JRE-IKST-010 Opus assets, and departure chorus gating',
   expect(uchiMelody).toBeLessThan(8.2)
   await page.evaluate(() => window.trigger.stopMelody(0.02))
 
-  // Verify DepartureGate Chorus 1 lock -> Chorus 2 unlock -> Power cutoff in live page.
+  // Verify Conductor 2-chorus flow: chorus1 -> chorus2 -> closing PA -> doorclose -> ready
   const gateState = await page.evaluate(() => {
     const { departure } = window.ride.service
     const eventsBefore = departure.chorusEvents
-    const cutsBefore = departure.cutEvents
-    departure.beginStop('JY26', 1, 100, 120)
+    const closingBefore = departure.closingEvents
+    const doorCloseBefore = departure.doorCloseEvents
+    departure.operationMode = 'conductor'
+    departure.beginStop('JY26', 1, 100)
     const duringBoarding = { locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp }
     const start1 = departure.step(0.01, departure.chorusStartAt, 0, 0)
-    const duringC1 = { phase: departure.phase, locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp, chorus: departure.chorus }
+    const duringC1 = { phase: departure.phase, locked: departure.locked, chorus: departure.chorus }
     const step2 = departure.step(departure.chorusDuration, departure.chorusStartAt + departure.chorusDuration, 0, 0)
-    const duringC2 = { phase: departure.phase, locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp, chorus: departure.chorus }
-    const cut = departure.step(0.01, departure.chorusStartAt + departure.chorusDuration + 0.01, 1, 0)
+    const duringC2 = { phase: departure.phase, locked: departure.locked, pilotLamp: departure.pilotLamp, chorus: departure.chorus }
+    const cannotOverride = departure.requestClose()
+    const stepClose = departure.step(departure.chorusDuration, departure.chorusStartAt + 2 * departure.chorusDuration, 0, 0)
+    const duringClosing = { phase: departure.phase, locked: departure.locked, pilotLamp: departure.pilotLamp }
+    const stepDoorClose = departure.step(departure.closingDuration, 150, 0, 0)
+    const stepUnlock = departure.step(departure.doorCloseDuration, 160, 0, 0)
     return {
       duringBoarding,
       start1,
       duringC1,
       step2,
       duringC2,
-      cut,
-      phaseAfterCut: departure.phase,
+      cannotOverride,
+      stepClose,
+      duringClosing,
+      stepDoorClose,
+      stepUnlock,
+      phaseAfter: departure.phase,
+      pilotLampAfter: departure.pilotLamp,
       chorusEventsDelta: departure.chorusEvents - eventsBefore,
-      cutEventsDelta: departure.cutEvents - cutsBefore,
-      closingEvents: departure.closingEvents,
-      lockedDuration: departure.lockedDuration,
+      closingEventsDelta: departure.closingEvents - closingBefore,
+      doorCloseEventsDelta: departure.doorCloseEvents - doorCloseBefore,
     }
   })
   expect(gateState.duringBoarding).toEqual({ locked: true, doorsOpen: true, pilotLamp: false })
   expect(gateState.start1.startedChorus1).toBe(true)
-  expect(gateState.duringC1).toMatchObject({ phase: 'chorus1', locked: true, doorsOpen: true, pilotLamp: false, chorus: 1 })
-  expect(gateState.step2).toMatchObject({ startedChorus2: true, unlocked: true })
-  expect(gateState.duringC2).toMatchObject({ phase: 'chorus2', locked: false, doorsOpen: false, pilotLamp: true, chorus: 2 })
-  expect(gateState.cut.cutMelody).toBe(true)
-  expect(gateState.phaseAfterCut).toBe('cut')
+  expect(gateState.duringC1).toMatchObject({ phase: 'chorus1', locked: true, chorus: 1 })
+  expect(gateState.step2.startedChorus2).toBe(true)
+  expect(gateState.duringC2).toMatchObject({ phase: 'chorus2', locked: true, pilotLamp: false, chorus: 2 })
+  expect(gateState.cannotOverride).toBe(false)
+  expect(gateState.stepClose.startedClosing).toBe(true)
+  expect(gateState.duringClosing).toMatchObject({ phase: 'closing', locked: true, pilotLamp: false })
+  expect(gateState.stepDoorClose.startedDoorClose).toBe(true)
+  expect(gateState.stepUnlock.unlocked).toBe(true)
+  expect(gateState.phaseAfter).toBe('ready')
+  expect(gateState.pilotLampAfter).toBe(true)
   expect(gateState.chorusEventsDelta).toBe(2)
-  expect(gateState.cutEventsDelta).toBe(1)
-  expect(gateState.lockedDuration).toBeLessThanOrEqual(20)
+  expect(gateState.closingEventsDelta).toBe(1)
+  expect(gateState.doorCloseEventsDelta).toBe(1)
 
   expect(Object.values(audioStatus).every(s => s === 200)).toBe(true)
   expect(Object.keys(audioStatus).length).toBeGreaterThanOrEqual(92)

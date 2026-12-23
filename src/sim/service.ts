@@ -4,8 +4,8 @@ import {
   CHORUS_DURATION_SOTOMAWARI,
   CHORUS_DURATION_UCHIMAWARI,
   DepartureGate,
-  MAX_DWELL_SECONDS,
   type ChorusPicker,
+  type OperationMode,
 } from './departure'
 
 export type RouteDirection = 'sotomawari' | 'uchimawari'
@@ -129,6 +129,7 @@ export class Service {
     readonly direction: RouteDirection = 'sotomawari',
     chorusPicker?: ChorusPicker,
     strictAtc = false,
+    operationMode: OperationMode = 'conductor',
   ) {
     this.stops = timetable(route).slice(0, stopCount)
     this.scores = this.stops.map(() => new Score())
@@ -136,11 +137,17 @@ export class Service {
     this.departure = new DepartureGate({
       chorusDuration: direction === 'uchimawari' ? CHORUS_DURATION_UCHIMAWARI : CHORUS_DURATION_SOTOMAWARI,
       chooser: chorusPicker,
+      operationMode,
     })
     this.spacing = route.lengthM / profile.grade.length
     this.curveSpeeds = Float64Array.from(profile.curvature,
       curvature => curvature > 0.002 ? Math.sqrt(1.25 / curvature) : MAX_SPEED)
   }
+
+  get operationMode(): OperationMode { return this.departure.operationMode }
+  set operationMode(mode: OperationMode) { this.departure.operationMode = mode }
+  get awaitingOneManClose() { return this.waiting && this.departure.awaitingOneManClose }
+  requestDoorClose() { return this.waiting && this.departure.requestClose() }
 
   get strictAtc() { return this.atc.strict }
   set strictAtc(enabled: boolean) { this.atc.setStrict(enabled) }
@@ -172,20 +179,21 @@ export class Service {
     }
   }
 
-  // Enter stopped boarding state with dwell strictly capped at <= 20 s.
-  // If arriving early, re-baseline remaining departure/arrival times cleanly
-  // so the player never sits waiting 40–60 s for the timetable.
+  // Enter stopped boarding state with brisk Conductor dwell (re-baselining early
+  // arrivals cleanly) or open-ended One-Man dwell awaiting player's `D` key.
   private beginStationDwell() {
     this.waiting = true
     if (this.index < this.stops.length - 1) {
       this.departure.beginStop(this.next.code, this.index, this.time)
-      const clampedDwell = Math.min(MAX_DWELL_SECONDS, this.departure.lockedDuration)
-      this.releaseTime = this.time + clampedDwell
-      const shift = this.releaseTime - this.next.departure
-      if (shift < 0) {
-        for (let j = this.index; j < this.stops.length; j++) {
-          this.stops[j].departure += shift
-          if (j > this.index) this.stops[j].arrival += shift
+      const plannedDwell = this.departure.lockedDuration
+      this.releaseTime = this.operationMode === 'oneman' ? Infinity : this.time + plannedDwell
+      if (Number.isFinite(this.releaseTime)) {
+        const shift = this.releaseTime - this.next.departure
+        if (shift < 0) {
+          for (let j = this.index; j < this.stops.length; j++) {
+            this.stops[j].departure += shift
+            if (j > this.index) this.stops[j].arrival += shift
+          }
         }
       }
     } else {

@@ -5,26 +5,28 @@ import { formatStopBadge, formatStopTiming, gradeStop, Service } from '../../src
 import route from '../../public/route/stations.json'
 import profile from '../../public/route/profile.json'
 
-test('DoorAudioCoordinator triggers open, solo close chime on 1-chorus, and quiet close on 2-chorus', () => {
+test('DoorAudioCoordinator triggers JR East chime on BOTH door open and door close', () => {
   const coord = new DoorAudioCoordinator()
   expect(coord.update(false, 'ready')).toBeNull()
-  // Train stops -> doors open
+  // Train stops -> doors open (G#5 -> D#5 chime + slide)
   expect(coord.update(true, 'boarding')).toBe('open')
-  // Still open during chorus1 & closing PA -> silent
+  // Still open during chorus1, chorus2 & closing PA -> silent
+  expect(coord.update(true, 'chorus1')).toBeNull()
+  expect(coord.update(true, 'chorus2')).toBeNull()
+  expect(coord.update(true, 'closing')).toBeNull()
+  // Closing PA finishes -> doorclose phase triggers full close G#5 -> D#5 chime + slide + thud
+  expect(coord.update(true, 'doorclose')).toBe('close')
+  expect(coord.update(false, 'ready')).toBeNull()
+  // Second stop: open -> chorus1 -> closing -> doorclose -> ready
+  expect(coord.update(true, 'boarding')).toBe('open')
   expect(coord.update(true, 'chorus1')).toBeNull()
   expect(coord.update(true, 'closing')).toBeNull()
-  // 1-chorus stop finishes closing PA -> full door chime + slide + thud
-  expect(coord.update(false, 'ready')).toBe('close')
-  // Next stop (2-chorus): doors open, chorus1 -> chorus2 plays quiet slide+thud (never cuts Chorus 2)
-  expect(coord.update(true, 'boarding')).toBe('open')
-  expect(coord.update(true, 'chorus1')).toBeNull()
-  expect(coord.update(false, 'chorus2')).toBe('close-quiet')
+  expect(coord.update(true, 'doorclose')).toBe('close')
   expect(coord.update(false, 'ready')).toBeNull()
   // Overrun teleport resets cleanly without stray audio trigger
   expect(coord.update(true, 'boarding', true)).toBeNull()
   expect(coord.openEvents).toBe(2)
-  expect(coord.closeEvents).toBe(1)
-  expect(coord.closeQuietEvents).toBe(1)
+  expect(coord.closeEvents).toBe(2)
 })
 
 test('resolvePassengerState sequences waiting -> alighting -> boarding -> closing cleanly', () => {

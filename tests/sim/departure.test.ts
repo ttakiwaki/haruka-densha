@@ -5,6 +5,7 @@ import {
   CHORUS_DURATION_SOTOMAWARI,
   CHORUS_DURATION_UCHIMAWARI,
   CLOSING_PA_SECONDS,
+  DOOR_CLOSE_SECONDS,
   DepartureGate,
   MAX_DWELL_SECONDS,
   defaultChorusCount,
@@ -38,24 +39,21 @@ test('default chorus chooser alternates deterministically 50/50 across all 30 st
   expect(counts[2]).toBe(15)
 })
 
-test('station dwell is capped at <= 20 s even when arriving 40 s early', () => {
+test('1-chorus stop dwell is capped at <= 20 s even when arriving 40 s early', () => {
   for (const direction of ['sotomawari', 'uchimawari'] as const) {
-    for (const chorus of [1, 2] as const) {
-      const run = new Service(route, profile, route.stations.length, 0, direction, () => chorus)
-      const scheduledDeparture = run.next.departure
-      arriveFirstStop(run, 40)
-      expect(run.departureIn).toBeLessThanOrEqual(MAX_DWELL_SECONDS + 1e-6)
-      expect(run.departure.lockedDuration).toBeLessThanOrEqual(MAX_DWELL_SECONDS)
-      // Remaining schedule re-baselines cleanly so we don't drift 40 s early forever.
-      expect(run.stops[0].departure).toBeLessThan(scheduledDeparture)
-      const startTime = run.time
-      while (run.waiting) run.step(0)
-      expect(run.time - startTime).toBeLessThanOrEqual(MAX_DWELL_SECONDS + DT * 2)
-    }
+    const run = new Service(route, profile, route.stations.length, 0, direction, () => 1)
+    const scheduledDeparture = run.next.departure
+    arriveFirstStop(run, 40)
+    expect(run.departureIn).toBeLessThanOrEqual(20 + 1e-6)
+    expect(run.departure.lockedDuration).toBeLessThanOrEqual(20)
+    expect(run.stops[0].departure).toBeLessThan(scheduledDeparture)
+    const startTime = run.time
+    while (run.waiting) run.step(0)
+    expect(run.time - startTime).toBeLessThanOrEqual(20 + DT * 2)
   }
 })
 
-test('1-chorus stop plays Chorus 1 locked, then solo closing PA locked, then unlocks cleanly', () => {
+test('Conductor 1-chorus stop plays Chorus 1 -> solo closing PA -> doorclose chime -> unlock', () => {
   const run = new Service(route, profile, route.stations.length, 0, 'sotomawari', () => 1)
   arriveFirstStop(run)
   expect(run.departure.phase).toBe('boarding')
@@ -63,10 +61,12 @@ test('1-chorus stop plays Chorus 1 locked, then solo closing PA locked, then unl
   const boardingKey = run.departure.stateKey
   const phases: string[] = []
 
-  // Advance with P5 held: train must remain locked throughout boarding, Chorus 1, and closing PA.
   let chorus1Key = -1
   let closingKey = -1
-  for (let i = 0; i < 3000 && run.waiting; i++) {
+  let doorCloseKey = -1
+  for (let i = 0; i < 3500 && run.waiting; i++) {
+    // Player cannot override conductor stop with D or Power.
+    expect(run.requestDoorClose()).toBe(false)
     run.step(5)
     if (phases.at(-1) !== run.departure.phase) phases.push(run.departure.phase)
     if (run.waiting) expect(run.train.v).toBe(0)
@@ -74,19 +74,23 @@ test('1-chorus stop plays Chorus 1 locked, then solo closing PA locked, then unl
       chorus1Key = run.departure.stateKey
       expect(run.doorsOpen).toBe(true)
       expect(run.pilotLamp).toBe(false)
-      expect(run.departure.locked).toBe(true)
     }
     if (run.departure.phase === 'closing') {
       closingKey = run.departure.stateKey
       expect(run.departure.chorus).toBe(0)
       expect(run.doorsOpen).toBe(true)
       expect(run.pilotLamp).toBe(false)
-      expect(run.departure.locked).toBe(true)
+    }
+    if (run.departure.phase === 'doorclose') {
+      doorCloseKey = run.departure.stateKey
+      expect(run.doorsOpen).toBe(true)
+      expect(run.pilotLamp).toBe(false)
     }
   }
-  expect(phases).toEqual(['boarding', 'chorus1', 'closing', 'ready'])
+  expect(phases).toEqual(['boarding', 'chorus1', 'closing', 'doorclose', 'ready'])
   expect(chorus1Key).not.toBe(boardingKey)
   expect(closingKey).not.toBe(chorus1Key)
+  expect(doorCloseKey).not.toBe(closingKey)
   expect(run.waiting).toBe(false)
   expect(run.index).toBe(1)
   expect(run.doorsOpen).toBe(false)
@@ -94,77 +98,82 @@ test('1-chorus stop plays Chorus 1 locked, then solo closing PA locked, then unl
   expect(run.departure.phase).toBe('ready')
   expect(run.departure.chorusEvents).toBe(1)
   expect(run.departure.closingEvents).toBe(1)
-  expect(run.departure.cutEvents).toBe(0)
+  expect(run.departure.doorCloseEvents).toBe(1)
   expect(run.departure.closingDuration).toBe(CLOSING_PA_SECONDS)
-  expect(run.departure.stateKey).not.toBe(closingKey)
+  expect(run.departure.doorCloseDuration).toBe(DOOR_CLOSE_SECONDS)
 
   for (let i = 0; i < 200; i++) run.step(5)
   expect(run.train.v).toBeGreaterThan(0)
 })
 
-test('2-chorus stop unlocks immediately after Chorus 1 with zero closing PA and cuts Chorus 2 on Power', () => {
+test('Conductor 2-chorus stop plays BOTH choruses -> closing PA -> doorclose chime -> unlock', () => {
   const run = new Service(route, profile, route.stations.length, 0, 'uchimawari', () => 2)
   arriveFirstStop(run)
   expect(run.departure.chorusDuration).toBe(CHORUS_DURATION_UCHIMAWARI)
+  const phases: string[] = []
+  const startTime = run.time
 
-  // Keep neutral through boarding and Chorus 1.
   while (run.waiting) {
-    run.step(0)
-    expect(run.departure.phase).not.toBe('closing')
+    // Player cannot override conductor 2-chorus stop early.
+    expect(run.requestDoorClose()).toBe(false)
+    run.step(5)
+    if (phases.at(-1) !== run.departure.phase) phases.push(run.departure.phase)
     if (run.waiting) {
       expect(run.doorsOpen).toBe(true)
       expect(run.pilotLamp).toBe(false)
+      expect(run.train.v).toBe(0)
     }
   }
 
-  // Departure is unlocked immediately while Chorus 2 plays with zero closing announcement!
-  expect(run.waiting).toBe(false)
-  expect(run.index).toBe(1)
-  expect(run.departure.phase).toBe('chorus2')
-  expect(run.departure.chorus).toBe(2)
+  expect(phases).toEqual(['boarding', 'chorus1', 'chorus2', 'closing', 'doorclose', 'ready'])
+  expect(run.time - startTime).toBeLessThanOrEqual(MAX_DWELL_SECONDS + DT * 2)
   expect(run.departure.chorusEvents).toBe(2)
-  expect(run.departure.closingEvents).toBe(0)
+  expect(run.departure.closingEvents).toBe(1)
+  expect(run.departure.doorCloseEvents).toBe(1)
   expect(run.doorsOpen).toBe(false)
   expect(run.pilotLamp).toBe(true)
-  expect(run.departure.locked).toBe(false)
-  const chorus2Key = run.departure.stateKey
-
-  // Waiting for 1 second lets Chorus 2 keep playing cleanly.
-  for (let i = 0; i < 100; i++) run.step(0)
-  expect(run.departure.phase).toBe('chorus2')
-  expect(run.departure.cutEvents).toBe(0)
-
-  // Applying Power (P2) during Chorus 2 cuts the melody immediately and allows departure.
-  run.step(2)
-  expect(run.departure.phase).toBe('cut')
-  expect(run.departure.chorus).toBe(0)
-  expect(run.departure.cutEvents).toBe(1)
-  expect(run.departure.stateKey).not.toBe(chorus2Key)
-  for (let i = 0; i < 100; i++) run.step(2)
-  expect(run.train.v).toBeGreaterThan(0)
 })
 
-test('2-chorus stop lets Chorus 2 finish normally when the player waits', () => {
-  const gate = new DepartureGate({ chorusDuration: 7.764, chooser: () => 2 })
-  gate.beginStop('JY25', 1, 100, 140)
-  expect(gate.phase).toBe('boarding')
-  expect(gate.locked).toBe(true)
-  expect(gate.lockedDuration).toBeLessThanOrEqual(MAX_DWELL_SECONDS)
+test('One-Man mode loops melody continuously until D is pressed, then plays closing PA -> doorclose -> unlock', () => {
+  const run = new Service(route, profile, route.stations.length, 0, 'sotomawari', () => 2, false, 'oneman')
+  arriveFirstStop(run)
+  expect(run.awaitingOneManClose).toBe(true)
 
-  let t = 100
-  let unlockedAt = -1
-  for (let i = 0; i < 3500; i++) {
-    t += DT
-    const step = gate.step(DT, t, 0, 0)
-    if (step.unlocked) unlockedAt = t
+  // Wait 30 s (> 3 melody loops) with P5 held: doors must remain open, locked, looping chorus1.
+  for (let i = 0; i < 3000; i++) {
+    run.step(5)
+    expect(run.waiting).toBe(true)
+    expect(run.doorsOpen).toBe(true)
+    expect(run.pilotLamp).toBe(false)
+    expect(run.train.v).toBe(0)
   }
-  expect(unlockedAt).toBeCloseTo(100 + gate.lockedDuration, 1)
-  expect(unlockedAt - 100).toBeLessThanOrEqual(MAX_DWELL_SECONDS + 0.1)
-  expect(gate.phase).toBe('ready')
-  expect(gate.locked).toBe(false)
-  expect(gate.doorsOpen).toBe(false)
-  expect(gate.pilotLamp).toBe(true)
-  expect(gate.chorusEvents).toBe(2)
-  expect(gate.closingEvents).toBe(0)
-  expect(gate.cutEvents).toBe(0)
+  expect(run.departure.phase).toBe('chorus1')
+  expect(run.departure.closingEvents).toBe(0)
+
+  // Press D to close doors: cuts looping melody immediately -> closing PA -> doorclose -> unlock.
+  expect(run.requestDoorClose()).toBe(true)
+  expect(run.departure.phase).toBe('closing')
+  expect(run.departure.cutEvents).toBe(1)
+  expect(run.departure.closingEvents).toBe(1)
+  expect(run.requestDoorClose()).toBe(false)
+
+  const phases: string[] = ['closing']
+  while (run.waiting) {
+    run.step(5)
+    if (phases.at(-1) !== run.departure.phase) phases.push(run.departure.phase)
+    if (run.waiting) expect(run.pilotLamp).toBe(false)
+  }
+  expect(phases).toEqual(['closing', 'doorclose', 'ready'])
+  expect(run.pilotLamp).toBe(true)
+  expect(run.doorsOpen).toBe(false)
+  expect(run.departure.doorCloseEvents).toBe(1)
+})
+
+test('DepartureGate keeps final station locked permanently', () => {
+  const gate = new DepartureGate({ chorusDuration: 7.764 })
+  gate.lockFinal()
+  expect(gate.locked).toBe(true)
+  expect(gate.pilotLamp).toBe(false)
+  gate.step(10, 100, 5, 0)
+  expect(gate.phase).toBe('final')
 })

@@ -346,9 +346,9 @@ test('Uchimawari opposing Sotomawari AI train, departure pilot lamp, and Tokyo T
     service.waiting = true
     service.overrun = false
     service.train.v = 0
-    service.departure.beginStop('JY26', 1, service.time, service.time + 22)
-    service.departure.phase = 'chorus2'
-    service.departure.chorus = 2
+    service.departure.beginStop('JY26', 1, service.time)
+    service.departure.phase = 'ready'
+    service.departure.chorus = 0
     service.departure.chorusCount = 2
     ride.input.set(0)
     service.ticks++
@@ -357,7 +357,7 @@ test('Uchimawari opposing Sotomawari AI train, departure pilot lamp, and Tokyo T
     for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame)
     return { doorsOpen: service.doorsOpen, pilotLamp: service.pilotLamp, phase: service.departure.phase }
   })
-  expect(unlocked).toEqual({ doorsOpen: false, pilotLamp: true, phase: 'chorus2' })
+  expect(unlocked).toEqual({ doorsOpen: false, pilotLamp: true, phase: 'ready' })
   await page.waitForTimeout(120)
   await page.screenshot({ path: `${OUT_DIR}/pilot-lamp-unlocked.png` })
 

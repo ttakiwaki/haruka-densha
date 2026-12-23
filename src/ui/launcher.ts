@@ -132,6 +132,8 @@ export async function launcher() {
   const cycleOutput = document.getElementById('multiplier')!
   const strictHidden = form.querySelector<HTMLInputElement>('[name=strictAtc]')!
   const qualityHidden = form.querySelector<HTMLInputElement>('[name=quality]')!
+  const opInput = document.getElementById('operation') as HTMLSelectElement
+  const opButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.op-btn'))
   const segButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.seg-btn'))
   const chipButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.chip-btn'))
   const kicker = document.getElementById('direction-kicker')!
@@ -143,6 +145,10 @@ export async function launcher() {
   const setMaster = document.getElementById('pref-master-vol') as HTMLInputElement
   const setVoice = document.getElementById('pref-voice-vol') as HTMLInputElement
   const setMelody = document.getElementById('pref-melody-vol') as HTMLInputElement
+  const syncOpButtons = () => {
+    opInput.value = prefs.operationMode
+    opButtons.forEach((b) => b.classList.toggle('is-selected', b.dataset.op === prefs.operationMode))
+  }
   const syncPrefInputs = () => {
     setStrict.checked = prefs.strictAtc
     setQuality.value = prefs.quality
@@ -155,16 +161,24 @@ export async function launcher() {
     strictHidden.value = prefs.strictAtc ? '1' : '0'
     strictHidden.disabled = !prefs.strictAtc
     qualityHidden.value = prefs.quality
-    qualityHidden.disabled = prefs.quality === 'medium'
+    qualityHidden.disabled = false
+    syncOpButtons()
   }
   syncPrefInputs()
+  opButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.operationMode = btn.dataset.op === 'oneman' ? 'oneman' : 'conductor'
+      savePrefs({ operationMode: prefs.operationMode })
+      syncOpButtons()
+    })
+  })
   setStrict.onchange = () => {
     prefs.strictAtc = setStrict.checked
     savePrefs(prefs)
     syncPrefInputs()
   }
   setQuality.onchange = () => {
-    prefs.quality = setQuality.value === 'high' ? 'high' : 'medium'
+    prefs.quality = setQuality.value === 'high' ? 'high' : setQuality.value === 'low' ? 'low' : 'medium'
     savePrefs(prefs)
     syncPrefInputs()
   }

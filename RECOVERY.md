@@ -1,6 +1,6 @@
-# Resume after Phase 8H (Yamanote v1.0 Final Polish)
+# Resume after Phase 8I (Final Yamanote v1.0 Cleanup)
 
-All Phase 8A–8H work is in the local working tree above `4951067` (no `git push` performed). Phase 8H completed instanced animated station commuters (`src/world/passengers.ts`, `passengerMesh.ts`, `passengerState.ts` — `4` draw calls dry / `5` rain, with `DoubleSide` umbrellas in rain), E235-0 door open/close audio (`src/audio/doors.ts`, zero overlap with melodies/PA), `.wav -> .opus` melody compression (`3.20 MB -> 244.7 KB`, `-92.3%`, keeping `./music/` untouched), chunk-seam embankment/ground/fog blending fixes, stop-accuracy toast & frosted-glass `運転結果` scorecard modal, and refreshed `public/images/hero/yamanote.jpg`.
+All Phase 8A–8I work is in the local working tree above `4951067` (no `git push` performed). Phase 8I fixed floating elevated greenery/cutting slabs across all viaduct chunks (`src/world/embankment.ts`, `src/world/environment.ts`), cleaned up the driving UI/HUD & Run Summary modal overflow, implemented true full-game pause on `Esc` (with `AudioContext.suspend()`/`resume()` and `Space` guard), audited and fixed `Low`/`Medium`/`High` quality preset propagation (`src/ui/quality.ts`), upgraded the JR East door chime to exact `G#5 (830.61 Hz) -> D#5 (622.25 Hz)` at `120 BPM` (3 pairs) on both open & close, and shipped `車掌乗務 / Conductor` vs. `ワンマン列車 / One-Man` departure modes with guaranteed non-overlapping `"doors are closing"` announcements.
 
 ```sh
 git status --short
@@ -9,6 +9,6 @@ npx tsc --noEmit && npx vitest run && npm run build
 
 ## Verification status & exact next step
 
-- `npx tsc --noEmit`: 0 errors. `npx vitest run`: `15/15` files, `65/65` tests passed (`43.14s`). `npm run build`: passed (`index-pN4Pgwq2.js 1,012.36 kB`, `287.54 kB` gzip; `522ms`).
-- Full `npm run verify:e2e`: `21/24` passed on the initial run (`0` console/page/network errors); after merging commuter legs and tuning `Stream` visibility, targeted re-runs passed `High stays inside draw and memory budgets around the loop` (`59.93 FPS`, `143` peak calls `< 150`, `259.11 MB` peak `< 500 MB`, `0` errors) and `tests/e2e/phase8h.e2e.ts` (`6.2s`, `0` errors). All Phase 8H PNGs verified in `artifacts/phase8h/`.
-- Only remaining failure: pre-existing Phase 8D phase-sensitive assertion `seen[1]` (`[493, 0, 142]`) in `tests/e2e/loop.e2e.ts`'s Medium full-loop test. Ready for user commit/review (do not `git push`).
+- `npx tsc --noEmit`: `0` errors. `npx vitest run`: **`16/16` files, `69/69` tests passed (`43.20s`)**. `npm run build`: passed (`514ms`, `index-HeV_3q-u.js 1,014.11 kB`).
+- Playwright E2E: **`24/25` passing** (`0` console/page/network errors, all FPS `>= 59.67`, peak calls `<= 149 < 150`, peak VRAM `<= 257.75 MB < 500 MB`). Pre-existing `seen[1]` Keihin-Tōhoku phase check now passes (`[500, 209, 171]`). All 8 PNGs verified in `artifacts/phase8i/`.
+- Only remaining assertion delta: `loop.e2e.ts` Medium reports `final.geometries: 131` vs `baseline: 127` (`mb: 178.83 → 178.93`, `textures: 46 → 46`) due to stopping at `34499.906 m` (`chunk 69` window `[68, 69, 0, 1, 2]` vs `chunk 0` `[69, 0, 1, 2, 3]`). Ready for user review and commit (do NOT `git push`).

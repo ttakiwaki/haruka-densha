@@ -43,7 +43,7 @@ export function resolvePassengerState(
       atPlatform: Math.abs(distanceToStop) < 260,
     }
   }
-  if (departurePhase === 'closing' || departurePhase === 'chorus2' || departurePhase === 'cut') {
+  if (departurePhase === 'closing' || departurePhase === 'doorclose' || departurePhase === 'chorus2') {
     const p =
       departurePhase === 'closing'
         ? Math.min(1, chorusElapsed / 1.5)

@@ -47,9 +47,14 @@ export function play(to: AudioNode, buffer: AudioBuffer, time = to.context.curre
   return node
 }
 
-export function playFadable(to: AudioNode, buffer: AudioBuffer, time = to.context.currentTime) {
+export function playFadable(
+  to: AudioNode,
+  buffer: AudioBuffer,
+  time = to.context.currentTime,
+  loop = false,
+) {
   const fader = gain(to, 1)
-  const source = play(fader, buffer, time)
+  const source = play(fader, buffer, time, loop)
   source.onended = () => fader.disconnect()
   let stopped = false
   return {

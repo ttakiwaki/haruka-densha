@@ -10,6 +10,7 @@ import {
 } from 'three/webgpu'
 import { dot, mix, positionWorldDirection, smoothstep, uniform, vec2, vec3 } from 'three/tsl'
 import { smooth, type WeatherClock } from './weather'
+import type { QualityConfig } from '../ui/quality'
 
 export const aspect = uniform(1)
 export const wiperPhase = uniform(0)
@@ -48,7 +49,10 @@ function sky() {
   return sky.add(sun).add(moon.add(stars).mul(night).mul(rain.oneMinus()))
 }
 
-export function atmosphere(scene: Scene, camera: PerspectiveCamera, high: boolean) {
+export function atmosphere(scene: Scene, camera: PerspectiveCamera, quality: QualityConfig | boolean) {
+  const shadows = typeof quality === 'boolean' ? quality : quality.shadows
+  const shadowSize = typeof quality === 'boolean' ? 1536 : quality.shadowMapSize
+  const baseFogDensity = typeof quality === 'boolean' ? (quality ? 0.00222 : 0.00282) : quality.fogDensity
   const sun = new DirectionalLight()
   const ambient = new HemisphereLight()
   const beam = new SpotLight(0xfff1d7, 0, 110, 0.39, 0.85, 1.65)
@@ -59,9 +63,9 @@ export function atmosphere(scene: Scene, camera: PerspectiveCamera, high: boolea
   scene.backgroundNode = sky()
   const fog = new FogExp2(0xffffff)
   scene.fog = fog
-  if (high) {
+  if (shadows && shadowSize > 0) {
     sun.castShadow = true
-    sun.shadow.mapSize.set(1536, 1536)
+    sun.shadow.mapSize.set(shadowSize, shadowSize)
     Object.assign(sun.shadow.camera, { left: -91, right: 91, top: 91, bottom: -91, near: 1, far: 420 })
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.normalBias = 0.08
@@ -127,7 +131,7 @@ export function atmosphere(scene: Scene, camera: PerspectiveCamera, high: boolea
     fog.color.copy(horizon.value).multiplyScalar(0.82)
     // Dissolve the farthest active chunk edge smoothly into Tokyo haze / night sky
     // well before the stream visibility cutoff (~1350-1450 m ahead).
-    fog.density = (high ? 0.00222 : 0.00282) + clock.rain * 0.0026
+    fog.density = baseFogDensity + clock.rain * 0.0026
   }
   return { sun, update, beam }
 }

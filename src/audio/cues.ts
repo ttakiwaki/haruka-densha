@@ -52,10 +52,10 @@ export class Cues {
         this.phase = 3
         this.emit(next.code, 'melody')
       }
-      // Strictly sequenced from the departure state machine: closing PA only
-      // plays on 1-chorus stops AFTER Chorus 1 has finished (phase === 'closing').
-      // On 2-chorus stops phase skips 'closing' and goes straight to 'chorus2'.
-      if (this.phase === 3 && service.departure.phase === 'closing') {
+      // Strictly sequenced from the departure state machine: closing PA fires
+      // on BOTH 1-chorus and 2-chorus Conductor stops AFTER the melody finishes,
+      // and immediately on `D` in One-Man mode (phase === 'closing').
+      if (this.phase < 4 && service.departure.phase === 'closing') {
         this.phase = 4
         this.emit(next.code, platform)
       }

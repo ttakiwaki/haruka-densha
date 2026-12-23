@@ -92,6 +92,22 @@
           </div>
           <form id="drive-form" method="get" action="/">
             <div class="field-label">
+              <span>Operation Mode · 乗務モード</span>
+              <div class="segmented" role="group" aria-label="Operation mode">
+                <button type="button" class="op-btn seg-btn is-selected" data-op="conductor">
+                  <span>車掌乗務</span><small>Conductor</small>
+                </button>
+                <button type="button" class="op-btn seg-btn" data-op="oneman">
+                  <span>ワンマン列車</span><small>One-Man</small>
+                </button>
+              </div>
+              <select id="operation" name="operation" hidden aria-hidden="true">
+                <option value="conductor">Conductor</option>
+                <option value="oneman">One-Man</option>
+              </select>
+            </div>
+
+            <div class="field-label">
               <span>Direction · 方向</span>
               <div class="segmented" role="group" aria-label="Loop direction">
                 <button type="button" class="seg-btn is-selected" data-dir="sotomawari">
@@ -141,7 +157,7 @@
 
             <input name="hour" type="hidden">
             <input name="strictAtc" type="hidden" value="0" disabled>
-            <input name="quality" type="hidden" value="medium" disabled>
+            <input name="quality" type="hidden" value="medium">
 
             <label class="field-label">
               <span>Day–Night Cycle</span>
@@ -188,8 +204,9 @@
             <label class="field-label" for="pref-quality">
               <span>Quality Preset</span>
               <select id="pref-quality" class="rail-input">
+                <option value="low">Low (battery / 950 m view)</option>
                 <option value="medium">Medium (60–120 FPS default)</option>
-                <option value="high">High (GTAO, SSR, shafts)</option>
+                <option value="high">High (GTAO, SSR, shafts, shadows)</option>
               </select>
             </label>
           </div>
@@ -233,6 +250,7 @@
             <div class="ctrl-row"><span>Brake (B1–B8)</span><kbd>S / ↓</kbd></div>
             <div class="ctrl-row"><span>Coast (N)</span><kbd>N</kbd></div>
             <div class="ctrl-row"><span>Emergency Brake</span><kbd>Space</kbd></div>
+            <div class="ctrl-row"><span>Close Doors (One-Man)</span><kbd>D</kbd></div>
             <div class="ctrl-row"><span>Look Left / Right</span><kbd>← / →</kbd></div>
             <div class="ctrl-row"><span>Electronic / Air Horn</span><kbd>H / J</kbd></div>
             <div class="ctrl-row"><span>Mute Audio</span><kbd>M</kbd></div>
@@ -268,8 +286,6 @@
     <b class="theme-code"></b>
     <div><h1 class="header-line-name"></h1><small></small></div>
     <a id="timetable" href="/">Menu</a>
-    <a id="route" href="?slice=tokyo">Tokyo → Akihabara ↗</a>
-    <span id="backend">Starting…</span>
   </header>
 
   <!-- Slim Top-Center Station Pilot-Lamp Banner -->
@@ -353,30 +369,15 @@
       </div>
       <input aria-label="Mascon" id="mascon" type="range" min="-8" max="5" value="0">
       <div class="hud-key-hint">
-        <span>V HUD · F3 Stats · Esc Menu</span>
-        <span id="mute">M Mute</span>
+        <span id="mute" hidden>M Mute</span>
       </div>
     </div>
   </section>
 
-  <!-- Subtle bottom-left live condition strip (toggled cleanly by V) -->
-  <section id="conditions" aria-label="Environment">
-    <label>Time <output id="sky-time"></output>
-      <input id="hour" aria-label="Time of day" type="range" min="0" max="23.99" step="0.01" value="10">
-    </label>
-    <label>Cycle <output id="rate"></output>
-      <input id="cycle" aria-label="Cycle speed" type="range" min="1" max="60" value="1">
-    </label>
-    <label>Weather
-      <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic</option></select>
-    </label>
-    <label>Quality
-      <select id="quality" title="Changing quality restarts the drive"><option value="medium">Medium</option><option value="high">High</option></select>
-    </label>
-  </section>
-
   <!-- Dev Performance Readout (hidden by default; press F3 to toggle) -->
   <section aria-label="Live performance" id="hud" hidden>
+    <div><span id="backend">Starting…</span></div>
+    <div>Preset<strong id="hud-quality">—</strong></div>
     <div>FPS<strong id="fps">—</strong></div>
     <div>ms<strong id="ms">—</strong></div>
     <div>Calls<strong id="calls">—</strong></div>
@@ -393,10 +394,6 @@
       </div>
       <div class="pause-actions">
         <button type="button" id="pause-resume" class="pause-btn is-primary">Resume Driving · 運転再開</button>
-        <label class="pause-toggle">
-          <span>Strict D-ATC Mode</span>
-          <input id="pause-strict-atc" type="checkbox">
-        </label>
         <button type="button" id="pause-mute" class="pause-btn">Toggle Mute (M)</button>
         <button type="button" id="pause-hud" class="pause-btn">Toggle Driving HUD (V)</button>
         <button type="button" id="pause-stats" class="pause-btn">Toggle Perf Stats (F3)</button>
@@ -404,7 +401,8 @@
       </div>
       <div class="pause-controls">
         <div><kbd>W/↑</kbd> Power <kbd>S/↓</kbd> Brake <kbd>N</kbd> Coast <kbd>Space</kbd> EB</div>
-        <div><kbd>←/→</kbd> Look <kbd>H/J</kbd> Horns <kbd>M</kbd> Mute</div>
+        <div><kbd>D</kbd> Close Doors (One-Man) <kbd>←/→</kbd> Look <kbd>H/J</kbd> Horns</div>
+        <div><kbd>M</kbd> Mute <kbd>V</kbd> HUD <kbd>F3</kbd> Stats <kbd>Esc</kbd> Pause</div>
       </div>
       <a class="pause-exit" href="/">Return to Title Screen · タイトルへ戻る</a>
     </div>
