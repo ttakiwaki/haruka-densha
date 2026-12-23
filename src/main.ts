@@ -1,4 +1,5 @@
 import { Landmarks } from './world/landmarks'
+import { Passengers } from './world/passengers'
 import { cabLook } from './cab/look'
 import { Traffic } from './traffic'
 import { installAudio } from './audio'
@@ -9,6 +10,7 @@ import { atmosphere } from './shaders/sky'
 import { pipeline } from './shaders/pipeline'
 import { conditions } from './ui/conditions'
 import { installDrivingShortcuts } from './ui/pause'
+import { createStopFeedback } from './ui/scorecard'
 import { applyThemeCssVars } from './ui/theme'
 import { FrameMeter } from './ui/meter'
 import { Stream } from './world/stream'
@@ -46,15 +48,21 @@ async function run() {
     ride.platforms,
     ride.excluded,
     ride.roofLimits,
-    high ? 1350 : 1000,
+    high ? 1350 : 1200,
     ride.inner,
   )
   await world.sync(0)
   installAudio(ride, world, settings.clock)
   const traffic = ride.mode !== 'slice' ? new Traffic(world, ride.stops, ride.mode === 'uchimawari') : undefined
   if (traffic) scene.add(traffic.root)
+  const passengers = new Passengers(
+    ride.stops,
+    ride.platforms,
+    ride.mode === 'uchimawari',
+    ride.mode === 'slice',
+  )
   const landmarks = new Landmarks(ride.landmarks)
-  scene.add(camera, world.root, landmarks.root)
+  scene.add(camera, world.root, landmarks.root, passengers.root)
   const { instruments, wipe, redraw, interior } = cab(camera, service)
   interior.add(sky.beam, sky.beam.target)
   const look = cabLook(camera, interior)
@@ -100,8 +108,10 @@ async function run() {
         apply: (cam: PerspectiveCamera) => void
       }
     | undefined
+  const dirLabel = ride.mode === 'slice' ? 'Tokyo → Akihabara' : ride.mode === 'uchimawari' ? '内回り · Uchimawari' : '外回り · Sotomawari'
+  const feedback = createStopFeedback(service, dirLabel)
   if (import.meta.env.DEV) {
-    Object.assign(window, { ride, world, stats, settings, traffic, info, camera, landmarks })
+    Object.assign(window, { ride, world, stats, settings, traffic, info, camera, landmarks, passengers, feedback })
     if (new URLSearchParams(location.search).get('heroShot') === '1') {
       document.body.classList.add('hero-shot')
       interior.visible = false
@@ -201,13 +211,14 @@ async function run() {
       }
       Object.assign(window, {
         __hero: {
-          set: async (next: Partial<typeof cfg> & { hour?: number; weather?: 'clear' | 'rain'; hideTraffic?: boolean }) => {
+          set: async (next: Partial<typeof cfg> & { hour?: number; weather?: 'clear' | 'rain'; hideTraffic?: boolean; commuters?: { code: string; mode: 'outer-left' | 'outer-right' | 'inner-right'; rain?: number } }) => {
             if (next.hour !== undefined) settings.clock.hour = next.hour
             if (next.weather !== undefined) {
               settings.clock.mode = next.weather
               settings.clock.rain = settings.clock.wet = next.weather === 'rain' ? 1 : 0
             }
             if (next.hideTraffic && traffic) traffic.root.visible = false
+            if (next.commuters) passengers.pinForHero(next.commuters.code, next.commuters.mode, next.commuters.rain ?? 0)
             cfg = { ...cfg, ...next }
             const followDist = ride.dir * (cfg.headCwS - ride.start)
             heroOverride!.followS = wrap(followDist)
@@ -254,6 +265,8 @@ async function run() {
     }
     landmarks.update(world.origin.anchor, camera.position)
     if (!heroOverride?.active) traffic?.update(world.cw, delta)
+    passengers.update(world, service, settings.clock.rain, dt)
+    feedback.sync()
     info.reset()
     sky.update(settings.clock)
     render.render()
@@ -264,7 +277,7 @@ async function run() {
     stats.peakMB = Math.max(stats.peakMB, info.memory.total / 1e6)
     meter.tick(now)
   })
-  installDrivingShortcuts(service, () => ride.onDisplay(input.notch))
+  installDrivingShortcuts(service, () => ride.onDisplay(input.notch), () => feedback.showScorecard())
   // Keep DOM writes and number formatting off the animation loop.
   const hud = document.getElementById('hud')!
   setInterval(() => {

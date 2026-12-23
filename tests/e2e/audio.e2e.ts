@@ -57,21 +57,21 @@ test('live worklet, hold horns, mute, 30 station scores and Japanese PA', async 
   })
   expect(durations).toHaveLength(123)
   expect(durations.every(d => d && d > 1 && d < 30)).toBe(true)
-  // Sotomawari melody uses real JRE-IKST-010-02.wav (~8.885 s).
+  // Sotomawari melody uses compressed JRE-IKST-010-02.opus (~8.89 s).
   const sotoMelody = await page.evaluate(() => window.trigger('JY24', 'melody'))
   expect(sotoMelody).toBeGreaterThan(8.5)
   expect(sotoMelody).toBeLessThan(9.3)
   expect(errors).toEqual([])
 })
 
-test('Uchimawari voices, JRE-IKST-010 WAV assets, and departure chorus gating', async ({ page }) => {
+test('Uchimawari voices, JRE-IKST-010 Opus assets, and departure chorus gating', async ({ page }) => {
   const errors: string[] = []
   const audioStatus: Record<string, number> = {}
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('response', r => {
     const url = r.url()
-    if (url.endsWith('.wav') || url.endsWith('.opus')) audioStatus[new URL(url).pathname] = r.status()
+    if (url.endsWith('.opus')) audioStatus[new URL(url).pathname] = r.status()
     if (r.status() >= 400) errors.push(`${r.status()} ${url}`)
   })
   await page.goto('/?direction=uchimawari&start=JY24')
@@ -80,11 +80,11 @@ test('Uchimawari voices, JRE-IKST-010 WAV assets, and departure chorus gating', 
   await page.waitForFunction(() => window.audio?.state === 'running' && !!window.engine.motor)
   await page.keyboard.up('h')
 
-  // Verify both WAV melody files serve with HTTP 200.
-  const wavChecks = await page.evaluate(async () => {
+  // Verify both compressed Opus melody files serve with HTTP 200.
+  const opusChecks = await page.evaluate(async () => {
     const [r1, r2] = await Promise.all([
-      fetch('/audio/melodies/JRE-IKST-010-01.wav'),
-      fetch('/audio/melodies/JRE-IKST-010-02.wav'),
+      fetch('/audio/melodies/JRE-IKST-010-01.opus'),
+      fetch('/audio/melodies/JRE-IKST-010-02.opus'),
     ])
     return {
       m01: r1.status,
@@ -93,10 +93,12 @@ test('Uchimawari voices, JRE-IKST-010 WAV assets, and departure chorus gating', 
       m02Bytes: (await r2.arrayBuffer()).byteLength,
     }
   })
-  expect(wavChecks.m01).toBe(200)
-  expect(wavChecks.m02).toBe(200)
-  expect(wavChecks.m01Bytes).toBeGreaterThan(100000)
-  expect(wavChecks.m02Bytes).toBeGreaterThan(100000)
+  expect(opusChecks.m01).toBe(200)
+  expect(opusChecks.m02).toBe(200)
+  expect(opusChecks.m01Bytes).toBeGreaterThan(50000)
+  expect(opusChecks.m01Bytes).toBeLessThan(250000)
+  expect(opusChecks.m02Bytes).toBeGreaterThan(50000)
+  expect(opusChecks.m02Bytes).toBeLessThan(250000)
 
   // Trigger all 30 stations x 4 Uchimawari cues (90 Opus voices + 30 melodies = 120).
   const durations = await page.evaluate(async () => {
@@ -111,7 +113,7 @@ test('Uchimawari voices, JRE-IKST-010 WAV assets, and departure chorus gating', 
   expect(durations).toHaveLength(120)
   expect(durations.every(d => d > 1 && d < 30)).toBe(true)
 
-  // Uchimawari melody uses real JRE-IKST-010-01.wav (~7.764 s).
+  // Uchimawari melody uses compressed JRE-IKST-010-01.opus (~7.77 s).
   const uchiMelody = await page.evaluate(() => window.trigger('JY24', 'melody'))
   expect(uchiMelody).toBeGreaterThan(7.4)
   expect(uchiMelody).toBeLessThan(8.2)

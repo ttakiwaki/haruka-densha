@@ -1,6 +1,6 @@
-# Resume after Phase 8F + 8G
+# Resume after Phase 8H (Yamanote v1.0 Final Polish)
 
-All Phase 8A–8G work is in the local working tree above `4951067` (no `git push` performed). Phase 8F verified all 30 Uchimawari inner-track platforms, fixed `hall()` inner-platform signboard/pier clipping at `JY05`, `JY13`, and `JY25`, and confirmed zero door-side mismatches across `uchimawari.json`, `data/announcements.json`, and rendered platforms. Phase 8G extracted real OSM surroundings (`data/yamanote-env.json.gz`, `204.6 KB`) from `.cache/Tokyo.osm.pbf`, excluded `337` misplaced filler buildings from parks/rivers/rail yards, and rendered greenery/trees, recessed green cutting embankments & retaining walls, reflective rivers/canals & bridge girders, elevated Shuto Expressway viaducts, rail yards with parallel dummy tracks, curved noise barriers, level crossing props, platform benches/vending/LED signs, and richer building variety—verified across 20 Golden Hour and Rainy Night PNGs in `artifacts/phase8fg/`.
+All Phase 8A–8H work is in the local working tree above `4951067` (no `git push` performed). Phase 8H completed instanced animated station commuters (`src/world/passengers.ts`, `passengerMesh.ts`, `passengerState.ts` — `4` draw calls dry / `5` rain, with `DoubleSide` umbrellas in rain), E235-0 door open/close audio (`src/audio/doors.ts`, zero overlap with melodies/PA), `.wav -> .opus` melody compression (`3.20 MB -> 244.7 KB`, `-92.3%`, keeping `./music/` untouched), chunk-seam embankment/ground/fog blending fixes, stop-accuracy toast & frosted-glass `運転結果` scorecard modal, and refreshed `public/images/hero/yamanote.jpg`.
 
 ```sh
 git status --short
@@ -9,6 +9,6 @@ npx tsc --noEmit && npx vitest run && npm run build
 
 ## Verification status & exact next step
 
-- `npx tsc --noEmit`: 0 errors. `npx vitest run`: `14/14` files, `61/61` tests passed (including byte-for-byte offline compiler rebuild and all-70-chunk `clearance.test.ts`). `npm run build`: passed (`index-HeKlTfbb.js 995.66 kB`, `282.05 kB` gzip).
-- `npm run verify:e2e`: `22/23` passed (`6.8m`), `0` console/page/network errors, peak draw calls `96–138 < 150`, peak VRAM `144–259 MB < 500 MB`, warmed loop memory matched (`10,182,764` attribute bytes, `46` textures, `127` geometries).
-- Only remaining failure: pre-existing Phase 8D phase-sensitive assertion `seen[1]` (`[491, 0, 142]`) in `tests/e2e/loop.e2e.ts`'s Medium full-loop test. Revisit that Keihin-Tōhoku encounter-phase assertion if desired. No `git push` performed.
+- `npx tsc --noEmit`: 0 errors. `npx vitest run`: `15/15` files, `65/65` tests passed (`43.14s`). `npm run build`: passed (`index-pN4Pgwq2.js 1,012.36 kB`, `287.54 kB` gzip; `522ms`).
+- Full `npm run verify:e2e`: `21/24` passed on the initial run (`0` console/page/network errors); after merging commuter legs and tuning `Stream` visibility, targeted re-runs passed `High stays inside draw and memory budgets around the loop` (`59.93 FPS`, `143` peak calls `< 150`, `259.11 MB` peak `< 500 MB`, `0` errors) and `tests/e2e/phase8h.e2e.ts` (`6.2s`, `0` errors). All Phase 8H PNGs verified in `artifacts/phase8h/`.
+- Only remaining failure: pre-existing Phase 8D phase-sensitive assertion `seen[1]` (`[493, 0, 142]`) in `tests/e2e/loop.e2e.ts`'s Medium full-loop test. Ready for user commit/review (do not `git push`).

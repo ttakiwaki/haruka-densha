@@ -44,7 +44,7 @@ const PRESETS = {
     fov: 38,
     hour: 17.2,
   },
-  // 3. Tokyo Station approach looking toward Marunouchi skyline canyon
+  // 3. Tokyo Station approach looking toward Marunouchi skyline canyon + waiting commuters
   'tokyo-north': {
     start: 'JY01',
     lane: 0,
@@ -58,21 +58,23 @@ const PRESETS = {
     targetY: 2.15,
     fov: 38,
     hour: 17.15,
+    commuters: { code: 'JY01', mode: 'outer-left' },
   },
-  // 4. Yurakucho -> Tokyo dense city canyon with golden sky & buildings on both sides
-  'yurakucho': {
-    start: 'JY30',
+  // 4. Harajuku / Meiji forest greenery + waiting commuters behind yellow strip + E235 nose on left
+  'harajuku-green': {
+    start: 'JY19',
     lane: 0,
     dir: 1,
-    headOffset: 20,
-    camDeltaS: 15.0,
-    camLatDelta: 3.8,
-    camY: 1.9,
-    targetDeltaS: -10,
-    targetLatDelta: -1.6,
-    targetY: 2.1,
-    fov: 38,
-    hour: 17.1,
+    headOffset: -14,
+    camDeltaS: 17.5,
+    camLatDelta: 3.6,
+    camY: 2.35,
+    targetDeltaS: -14,
+    targetLatDelta: -1.65,
+    targetY: 2.05,
+    fov: 39,
+    hour: 17.22,
+    commuters: { code: 'JY19', mode: 'outer-left' },
   },
   // 5. Shinjuku hero framing (high-rise canyon + golden concourse + DoCoMo clock tower)
   'shinjuku': {
@@ -88,21 +90,23 @@ const PRESETS = {
     targetY: 2.32,
     fov: 38,
     hour: 17.36,
+    commuters: { code: 'JY17', mode: 'outer-left' },
   },
-  // 6. Takanawa Gateway looking from platform-side left toward Tokyo Tower & west towers
-  'takanawa-tower': {
+  // 6. Takanawa Gateway: open viaduct side looking past E235 nose toward origami canopy, greenery & waiting commuters
+  'takanawa-north': {
     start: 'JY26',
     lane: 0,
     dir: 1,
-    headOffset: 60,
-    camDeltaS: 15.5,
-    camLatDelta: 4.3,
-    camY: 1.85,
-    targetDeltaS: -12,
-    targetLatDelta: -1.5,
-    targetY: 2.25,
-    fov: 36,
-    hour: 17.3,
+    headOffset: 10,
+    camDeltaS: 13.8,
+    camLatDelta: -3.25,
+    camY: 2.1,
+    targetDeltaS: -18,
+    targetLatDelta: 0.35,
+    targetY: 2.22,
+    fov: 41,
+    hour: 17.22,
+    commuters: { code: 'JY26', mode: 'outer-right' },
   },
 }
 
@@ -161,6 +165,7 @@ async function capturePreset(page, name, outPath) {
       hour: cfg.hour,
       weather: 'clear',
       hideTraffic: true,
+      commuters: cfg.commuters,
     })
     const camLaneX = window.__hero.getLaneX(camCwS, cfg.lane)
     const tgtLaneX = window.__hero.getLaneX(targetCwS, cfg.lane)
@@ -199,7 +204,7 @@ try {
       console.log(`Captured candidate: ${target}`)
     }
   } else {
-    const presetName = MODE === 'final' ? 'tokyo-north' : MODE
+    const presetName = MODE === 'final' ? 'takanawa-north' : MODE
     mkdirSync(resolve('public/images/hero'), { recursive: true })
     await capturePreset(page, presetName, OUT_PATH)
     console.log(`Captured final hero: ${OUT_PATH} (preset=${presetName})`)

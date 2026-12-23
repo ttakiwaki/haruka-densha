@@ -125,7 +125,9 @@ export function atmosphere(scene: Scene, camera: PerspectiveCamera, high: boolea
       .lerp(storm, clock.rain * day * 0.86)
       .lerp(stormNight, clock.rain * (1 - day) * 0.55)
     fog.color.copy(horizon.value).multiplyScalar(0.82)
-    fog.density = (high ? 0.00176 : 0.00262) + clock.rain * 0.003
+    // Dissolve the farthest active chunk edge smoothly into Tokyo haze / night sky
+    // well before the stream visibility cutoff (~1350-1450 m ahead).
+    fog.density = (high ? 0.00222 : 0.00282) + clock.rain * 0.0026
   }
   return { sun, update, beam }
 }

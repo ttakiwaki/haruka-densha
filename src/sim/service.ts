@@ -9,6 +9,46 @@ import {
 } from './departure'
 
 export type RouteDirection = 'sotomawari' | 'uchimawari'
+export type StopGrade = 'PERFECT' | 'GREAT' | 'GOOD' | 'OK'
+
+export interface StopResult {
+  code: string
+  nameEn: string
+  deltaM: number
+  lateS: number
+  grade: StopGrade
+  onTime: boolean
+  overrun: boolean
+}
+
+export interface RunSummary {
+  stopsCompleted: number
+  totalStops: number
+  averageStopErrorM: number
+  overruns: number
+  onTimeRatePct: number
+  distanceDrivenM: number
+  results: StopResult[]
+}
+
+export function gradeStop(deltaM: number): StopGrade {
+  const err = Math.abs(deltaM)
+  if (err <= 1.0) return 'PERFECT'
+  if (err <= 2.5) return 'GREAT'
+  if (err <= 5.0) return 'GOOD'
+  return 'OK'
+}
+
+export function formatStopTiming(lateS: number): string {
+  const rounded = Math.round(lateS)
+  if (Math.abs(rounded) < 1) return '定刻'
+  return `${rounded > 0 ? '+' : ''}${rounded} s`
+}
+
+export function formatStopBadge(result: StopResult): string {
+  const sign = result.deltaM >= 0 ? '+' : ''
+  return `${result.grade} · ${sign}${result.deltaM.toFixed(1)} m · ${formatStopTiming(result.lateS)}`
+}
 
 export interface Station { code: string; s: number; nameEn: string }
 export interface Route { lengthM: number; stations: Station[] }
@@ -64,7 +104,11 @@ export class Service {
   waiting = false
   overrun = false
   overrunTeleports = 0
+  totalOverruns = 0
   lastOverrunCode = ''
+  stopResults: StopResult[] = []
+  lastStopResult: StopResult | null = null
+  stopResultEvents = 0
   complete = false
   blockEnd = Infinity // absolute movement authority, including desired separation
   private releaseTime = 0
@@ -109,6 +153,24 @@ export class Service {
   get pilotLamp() { return this.departure.pilotLamp && !this.overrun && !this.complete }
 
   get atcInterventions() { return this.atc.atcInterventions }
+
+  getRunSummary(): RunSummary {
+    const valid = this.stopResults.filter((r) => !r.overrun)
+    const count = valid.length
+    const avgErr = count
+      ? valid.reduce((sum, r) => sum + Math.abs(r.deltaM), 0) / count
+      : 0
+    const onTimeCount = valid.filter((r) => r.onTime).length
+    return {
+      stopsCompleted: count,
+      totalStops: this.stops.length,
+      averageStopErrorM: avgErr,
+      overruns: this.totalOverruns,
+      onTimeRatePct: count ? Math.round((onTimeCount / count) * 100) : 0,
+      distanceDrivenM: Math.max(0, this.train.s),
+      results: this.stopResults.slice(),
+    }
+  }
 
   // Enter stopped boarding state with dwell strictly capped at <= 20 s.
   // If arriving early, re-baseline remaining departure/arrival times cleanly
@@ -229,6 +291,7 @@ export class Service {
     if (!this.overrun && train.s > this.next.s + 5) {
       this.overrun = true
       score.overruns++
+      this.totalOverruns++
       score.accuracy = score.timing = 0
       score.comfort = Math.max(0, score.comfort - 20)
     }
@@ -243,7 +306,21 @@ export class Service {
     }
     score.observe(train)
     if (!this.overrun && !train.v && Math.abs(train.s - this.next.s) <= 5 && this.blockEnd - 1 >= this.next.s) {
-      score.finish(train.s - this.next.s, this.time - this.next.arrival)
+      const deltaM = train.s - this.next.s
+      const lateS = this.time - this.next.arrival
+      score.finish(deltaM, lateS)
+      const result: StopResult = {
+        code: this.next.code,
+        nameEn: this.next.code === 'JY24' ? 'Ōsaki' : this.next.nameEn,
+        deltaM,
+        lateS,
+        grade: gradeStop(deltaM),
+        onTime: Math.abs(lateS) <= 15,
+        overrun: false,
+      }
+      this.stopResults.push(result)
+      this.lastStopResult = result
+      this.stopResultEvents++
       this.beginStationDwell()
     }
   }

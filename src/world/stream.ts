@@ -301,9 +301,10 @@ export class Stream {
   }
   private lod = (node: ReturnType<typeof build>, id: number) => {
     const delta = this.travel * (wrap((id + 0.5) * span - this.distance + 17250) - 17250)
-    // Keep distant chunks resident beyond the preset visibility range.
-    node.root.visible = delta < span / 2 + this.range && delta > -span / 2 - 80
+    // Keep mounted chunks visible through the fog dissolution zone while staying
+    // comfortably under the 150 draw-call budget on High preset.
+    node.root.visible = delta < span / 2 + this.range && delta > -span / 2 - 140
     node.detail.visible = Math.abs(delta) < span / 2 + 180
-    if (node.trees) node.trees.visible = delta < span / 2 + 950 && delta > -span / 2 - 120
+    if (node.trees) node.trees.visible = delta < span / 2 + 1050 && delta > -span / 2 - 140
   }
 }

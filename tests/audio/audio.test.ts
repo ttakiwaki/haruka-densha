@@ -46,11 +46,14 @@ test('acoustic classification and flange thresholds', () => {
   expect(flange(12, 0.005)).toBe(1)
 })
 
-test('Japanese speech, side consistency and direction-scoped JRE-IKST-010 WAV manifest across all 30 stations', () => {
+test('Japanese speech, side consistency and direction-scoped JRE-IKST-010 Opus manifest across all 30 stations', () => {
   expect(Object.keys(lines)).toHaveLength(30)
-  // Phase 8B-2: all 30 Sotomawari stops (including former special stations)
-  // resolve to JRE-IKST-010-02.wav and all 30 Uchimawari stops resolve to
-  // JRE-IKST-010-01.wav. Legacy synth scores remain decode-error fallbacks.
+  // Phase 8H: all 30 Sotomawari stops resolve to JRE-IKST-010-02.opus and all
+  // 30 Uchimawari stops resolve to JRE-IKST-010-01.opus. Uncompressed WAVs removed.
+  expect(existsSync('public/audio/melodies/JRE-IKST-010-01.opus')).toBe(true)
+  expect(existsSync('public/audio/melodies/JRE-IKST-010-02.opus')).toBe(true)
+  expect(existsSync('public/audio/melodies/JRE-IKST-010-01.wav')).toBe(false)
+  expect(existsSync('public/audio/melodies/JRE-IKST-010-02.wav')).toBe(false)
   for (const {code,name} of route.stations) {
     const row = lines[code as keyof typeof lines]
     expect(row.next).toContain('次は、'+name)
@@ -58,29 +61,29 @@ test('Japanese speech, side consistency and direction-scoped JRE-IKST-010 WAV ma
     expect(row.next).toContain(row.arrival.slice(-9))
     for (const text of Object.values(row)) expect(text).not.toMatch(/[a-z0-9]/i)
     expect(melodyFor(code, 'sotomawari')).toBe('JRE-IKST-010-02')
-    expect(melodyUrl(code, 'sotomawari')).toBe('/audio/melodies/JRE-IKST-010-02.wav')
+    expect(melodyUrl(code, 'sotomawari')).toBe('/audio/melodies/JRE-IKST-010-02.opus')
     expect(melodyFor(code, 'uchimawari')).toBe('JRE-IKST-010-01')
-    expect(melodyUrl(code, 'uchimawari')).toBe('/audio/melodies/JRE-IKST-010-01.wav')
+    expect(melodyUrl(code, 'uchimawari')).toBe('/audio/melodies/JRE-IKST-010-01.opus')
     expect(scores[fallbackScoreFor(code)]).toBeDefined()
   }
-  expect(DEFAULT_MELODIES.uchimawari.src).toBe('/audio/melodies/JRE-IKST-010-01.wav')
-  expect(DEFAULT_MELODIES.sotomawari.src).toBe('/audio/melodies/JRE-IKST-010-02.wav')
+  expect(DEFAULT_MELODIES.uchimawari.src).toBe('/audio/melodies/JRE-IKST-010-01.opus')
+  expect(DEFAULT_MELODIES.sotomawari.src).toBe('/audio/melodies/JRE-IKST-010-02.opus')
   expect(new Set(route.stations.map(s => melodyFor(s.code, 'sotomawari')))).toEqual(new Set(['JRE-IKST-010-02']))
   expect(new Set(route.stations.map(s => melodyFor(s.code, 'uchimawari')))).toEqual(new Set(['JRE-IKST-010-01']))
 
   // 1-line optional per-station + per-direction overrides take precedence.
   const custom = {
     JY26: {
-      sotomawari: '/audio/melodies/JY26-outer.wav',
-      uchimawari: '/audio/melodies/JY26-inner.wav',
+      sotomawari: '/audio/melodies/JY26-outer.opus',
+      uchimawari: '/audio/melodies/JY26-inner.opus',
     },
   }
   expect(melodyFor('JY26', 'sotomawari', custom)).toBe('JY26-outer')
-  expect(melodyUrl('JY26', 'sotomawari', custom)).toBe('/audio/melodies/JY26-outer.wav')
+  expect(melodyUrl('JY26', 'sotomawari', custom)).toBe('/audio/melodies/JY26-outer.opus')
   expect(melodyFor('JY26', 'uchimawari', custom)).toBe('JY26-inner')
-  expect(melodyUrl('JY26', 'uchimawari', custom)).toBe('/audio/melodies/JY26-inner.wav')
-  expect(melodyUrl('JY25', 'sotomawari', custom)).toBe('/audio/melodies/JRE-IKST-010-02.wav')
-  expect(melodyUrl('JY25', 'uchimawari', custom)).toBe('/audio/melodies/JRE-IKST-010-01.wav')
+  expect(melodyUrl('JY26', 'uchimawari', custom)).toBe('/audio/melodies/JY26-inner.opus')
+  expect(melodyUrl('JY25', 'sotomawari', custom)).toBe('/audio/melodies/JRE-IKST-010-02.opus')
+  expect(melodyUrl('JY25', 'uchimawari', custom)).toBe('/audio/melodies/JRE-IKST-010-01.opus')
 })
 
 test.each([false,true])('strictly sequenced cues with zero melody/PA overlap, inner=%s', inner => {

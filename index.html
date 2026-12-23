@@ -280,6 +280,9 @@
     <span id="station-banner-en"></span>
   </div>
 
+  <!-- Compact translucent stop-accuracy badge (shown ~4 s when doors open) -->
+  <div id="stop-badge" class="stop-badge" role="status" aria-live="polite" hidden></div>
+
   <!-- Overrun recovery toast (styled consistently with top-center banner) -->
   <div id="overrun-toast" role="status" hidden></div>
 
@@ -397,12 +400,38 @@
         <button type="button" id="pause-mute" class="pause-btn">Toggle Mute (M)</button>
         <button type="button" id="pause-hud" class="pause-btn">Toggle Driving HUD (V)</button>
         <button type="button" id="pause-stats" class="pause-btn">Toggle Perf Stats (F3)</button>
+        <button type="button" id="pause-end-run" class="pause-btn is-end-run">End Run &amp; Scorecard · 運転終了</button>
       </div>
       <div class="pause-controls">
         <div><kbd>W/↑</kbd> Power <kbd>S/↓</kbd> Brake <kbd>N</kbd> Coast <kbd>Space</kbd> EB</div>
         <div><kbd>←/→</kbd> Look <kbd>H/J</kbd> Horns <kbd>M</kbd> Mute</div>
       </div>
       <a class="pause-exit" href="/">Return to Title Screen · タイトルへ戻る</a>
+    </div>
+  </div>
+
+  <!-- End-of-Run Summary / 運転結果 Scorecard Modal -->
+  <div id="scorecard-modal" role="dialog" aria-modal="true" aria-label="Run summary scorecard" hidden>
+    <div class="scorecard-card">
+      <div class="scorecard-head">
+        <span class="line-badge-sm theme-code"></span>
+        <div>
+          <h2>運転結果 · Run Summary</h2>
+          <small id="scorecard-sub"></small>
+        </div>
+      </div>
+      <div class="scorecard-stats">
+        <div class="sc-stat"><span>Stops</span><strong id="sc-stops">0</strong></div>
+        <div class="sc-stat"><span>Avg Error</span><strong id="sc-avg">—</strong></div>
+        <div class="sc-stat"><span>Overruns</span><strong id="sc-overruns">0</strong></div>
+        <div class="sc-stat"><span>On-Time</span><strong id="sc-ontime">—</strong></div>
+        <div class="sc-stat"><span>Distance</span><strong id="sc-dist">0.00 km</strong></div>
+      </div>
+      <div id="scorecard-list" class="scorecard-list"></div>
+      <div class="scorecard-actions">
+        <button type="button" id="scorecard-again" class="pause-btn is-primary">Drive Again · もう一度運転</button>
+        <a class="pause-btn scorecard-menu" href="/">Return to Menu · メニューへ戻る</a>
+      </div>
     </div>
   </div>
 

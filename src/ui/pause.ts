@@ -1,7 +1,11 @@
 import type { Service } from '../sim/service'
 import { savePrefs } from './prefs'
 
-export function installDrivingShortcuts(service: Service, onDisplay: () => void) {
+export function installDrivingShortcuts(
+  service: Service,
+  onDisplay: () => void,
+  onEndRun?: () => void,
+) {
   const hudStats = document.getElementById('hud')!
   const pauseMenu = document.getElementById('pause-menu')!
   const pauseResume = document.getElementById('pause-resume')!
@@ -9,6 +13,7 @@ export function installDrivingShortcuts(service: Service, onDisplay: () => void)
   const pauseMute = document.getElementById('pause-mute')!
   const pauseHud = document.getElementById('pause-hud')!
   const pauseStats = document.getElementById('pause-stats')!
+  const pauseEndRun = document.getElementById('pause-end-run')
 
   let hudVisible = true
   let statsVisible = false
@@ -53,6 +58,10 @@ export function installDrivingShortcuts(service: Service, onDisplay: () => void)
   pauseStats.addEventListener('click', () => {
     toggleStats()
     setPaused(false)
+  })
+  pauseEndRun?.addEventListener('click', () => {
+    setPaused(false)
+    onEndRun?.()
   })
   document.getElementById('mute')?.addEventListener('click', toggleMute)
   pauseMenu.addEventListener('click', (event) => {

@@ -3,17 +3,17 @@ import type { RouteDirection } from '../sim/service'
 export const DEFAULT_MELODIES: Record<RouteDirection, { name: string; src: string }> = {
   uchimawari: {
     name: 'JRE-IKST-010-01',
-    src: '/audio/melodies/JRE-IKST-010-01.wav',
+    src: '/audio/melodies/JRE-IKST-010-01.opus',
   },
   sotomawari: {
     name: 'JRE-IKST-010-02',
-    src: '/audio/melodies/JRE-IKST-010-02.wav',
+    src: '/audio/melodies/JRE-IKST-010-02.opus',
   },
 }
 
 // Optional 1-line per-station + per-direction audio path overrides.
 // Example:
-// JY26: { sotomawari: '/audio/melodies/JY26-outer.wav', uchimawari: '/audio/melodies/JY26-inner.wav' },
+// JY26: { sotomawari: '/audio/melodies/JY26-outer.opus', uchimawari: '/audio/melodies/JY26-inner.opus' },
 export const melodyOverrides: Partial<Record<string, Partial<Record<RouteDirection, string>>>> = {}
 
 export function melodyFor(

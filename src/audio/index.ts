@@ -4,6 +4,7 @@ import type { RouteDirection } from '../sim/service'
 import { uchimawariCwAt } from '../route/uchimawari'
 import { chunkAt, wrap } from '../world/route'
 import { Cues, type Cue } from './cues'
+import { createDoorAudio, DoorAudioCoordinator } from './doors'
 import { fallbackScoreFor, melodyUrl } from './melodies'
 import { gain, play, playFadable, sound, speakers } from './sound'
 
@@ -83,7 +84,7 @@ export function announcements(ctx: AudioContext, master: AudioNode, direction: R
     activeVoice = play(bus, buffer)
     return buffer.duration
   }
-  return Object.assign(trigger, { stopMelody })
+  return Object.assign(trigger, { stopMelody, buses })
 }
 
 export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Stream, clock: {rain: number}) {
@@ -105,11 +106,17 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
   const melodyDirection: RouteDirection =
     ride.dir < 0 || ride.service.direction === 'uchimawari' ? 'uchimawari' : 'sotomawari'
   const trigger = announcements(audio, master, melodyDirection)
+  const doorAudio = createDoorAudio(audio, trigger.buses.cabin, trigger.buses.pa)
+  const doorCoord = new DoorAudioCoordinator()
+  doorCoord.reset(ride.service.doorsOpen, ride.service.departure.phase)
+  let lastOverrunTeleports = ride.service.overrunTeleports
   let lastChorusEvent = ride.service.departure.chorusEvents
   let lastCutEvent = ride.service.departure.cutEvents
   function syncDeparture() {
     if (!started || audio.state !== 'running') return
     const { departure } = ride.service
+    const teleported = ride.service.overrunTeleports !== lastOverrunTeleports
+    if (teleported) lastOverrunTeleports = ride.service.overrunTeleports
     if (departure.cutEvents !== lastCutEvent) {
       lastCutEvent = departure.cutEvents
       trigger.stopMelody(0.02)
@@ -120,6 +127,8 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
         void trigger(departure.stopCode, 'melody').catch(console.error)
       }
     }
+    const doorKind = doorCoord.update(ride.service.doorsOpen, departure.phase, teleported)
+    if (doorKind) doorAudio.play(doorKind)
   }
   ride.onAudioSync = syncDeparture
   const cues = new Cues(
@@ -134,7 +143,7 @@ export function installAudio(ride: Awaited<ReturnType<typeof drive>>, world: Str
     engine = result
     engine.horn(false, soft)
     engine.horn(true, air)
-    if (import.meta.env.DEV) Object.assign(window, { audio, engine, trigger, master })
+    if (import.meta.env.DEV) Object.assign(window, { audio, engine, trigger, master, doorAudio, doorCoord })
     setInterval(() => {
       if (!started || audio.state !== 'running') return
       const s = ride.inner

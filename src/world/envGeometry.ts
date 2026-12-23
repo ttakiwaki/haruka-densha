@@ -35,16 +35,28 @@ export class MeshAcc {
     this.tri(ax, y, az, bx, y, bz, cx, y, cz, hex)
     this.tri(ax, y, az, cx, y, cz, dx, y, dz, hex)
   }
-  poly(ring: [number, number][], ox: number, oz: number, y: number, hex: number) {
+  poly(
+    ring: [number, number][],
+    ox: number,
+    oz: number,
+    y: number | ((wx: number, wz: number) => number),
+    hex: number,
+  ) {
     if (ring.length < 4) return
     const pts = ring.slice(0, -1).map(([x, z]) => new Vector2(x - ox, z - oz))
     if (pts.length < 3) return
     // Ensure upward-facing winding (+Y normal) in Three.js XZ plane.
     if (ShapeUtils.isClockWise(pts)) pts.reverse()
     const tris = ShapeUtils.triangulateShape(pts, [])
+    const yFn = typeof y === 'function' ? y : () => y
     for (const [a, b, c] of tris) {
       const pa = pts[a], pb = pts[b], pc = pts[c]
-      this.tri(pa.x, y, pa.y, pc.x, y, pc.y, pb.x, y, pb.y, hex)
+      this.tri(
+        pa.x, yFn(pa.x + ox, pa.y + oz), pa.y,
+        pc.x, yFn(pc.x + ox, pc.y + oz), pc.y,
+        pb.x, yFn(pb.x + ox, pb.y + oz), pb.y,
+        hex,
+      )
     }
   }
   pack(buffers: Transferable[]): MeshBuffers | undefined {
