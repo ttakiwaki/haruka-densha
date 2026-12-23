@@ -1,5 +1,12 @@
-import { DT, Train } from './train'
+import { DT, SERVICE, Train } from './train'
 import { Atc, MAX_SPEED, PATTERN_DECEL } from './atc'
+import {
+  CHORUS_DURATION_SOTOMAWARI,
+  CHORUS_DURATION_UCHIMAWARI,
+  DepartureGate,
+  MAX_DWELL_SECONDS,
+  type ChorusPicker,
+} from './departure'
 
 export type RouteDirection = 'sotomawari' | 'uchimawari'
 
@@ -49,12 +56,15 @@ export interface Profile { grade: number[]; curvature: number[] }
 export class Service {
   readonly train = new Train()
   readonly atc = new Atc()
+  readonly departure: DepartureGate
   readonly stops
   readonly scores
   index = 0
   ticks = 0
   waiting = false
   overrun = false
+  overrunTeleports = 0
+  lastOverrunCode = ''
   complete = false
   blockEnd = Infinity // absolute movement authority, including desired separation
   private releaseTime = 0
@@ -73,20 +83,73 @@ export class Service {
     stopCount = route.stations.length,
     private profileStart = 0,
     readonly direction: RouteDirection = 'sotomawari',
+    chorusPicker?: ChorusPicker,
+    strictAtc = false,
   ) {
     this.stops = timetable(route).slice(0, stopCount)
     this.scores = this.stops.map(() => new Score())
+    this.atc.setStrict(strictAtc)
+    this.departure = new DepartureGate({
+      chorusDuration: direction === 'uchimawari' ? CHORUS_DURATION_UCHIMAWARI : CHORUS_DURATION_SOTOMAWARI,
+      chooser: chorusPicker,
+    })
     this.spacing = route.lengthM / profile.grade.length
     this.curveSpeeds = Float64Array.from(profile.curvature,
       curvature => curvature > 0.002 ? Math.sqrt(1.25 / curvature) : MAX_SPEED)
   }
 
+  get strictAtc() { return this.atc.strict }
+  set strictAtc(enabled: boolean) { this.atc.setStrict(enabled) }
+
   get time() { return this.ticks * DT }
   get departureIn() { return Math.max(0, this.releaseTime - this.time) }
   get position() { return (this.profileStart + this.train.s) % this.route.lengthM }
   get next() { return this.stops[this.index] }
+  get doorsOpen() { return this.departure.doorsOpen }
+  get pilotLamp() { return this.departure.pilotLamp && !this.overrun && !this.complete }
 
   get atcInterventions() { return this.atc.atcInterventions }
+
+  // Enter stopped boarding state with dwell strictly capped at <= 20 s.
+  // If arriving early, re-baseline remaining departure/arrival times cleanly
+  // so the player never sits waiting 40–60 s for the timetable.
+  private beginStationDwell() {
+    this.waiting = true
+    if (this.index < this.stops.length - 1) {
+      this.departure.beginStop(this.next.code, this.index, this.time)
+      const clampedDwell = Math.min(MAX_DWELL_SECONDS, this.departure.lockedDuration)
+      this.releaseTime = this.time + clampedDwell
+      const shift = this.releaseTime - this.next.departure
+      if (shift < 0) {
+        for (let j = this.index; j < this.stops.length; j++) {
+          this.stops[j].departure += shift
+          if (j > this.index) this.stops[j].arrival += shift
+        }
+      }
+    } else {
+      this.releaseTime = this.time
+      this.departure.lockFinal()
+    }
+  }
+
+  // Snap train cleanly back to the missed station's exact stopping marker in
+  // the normal stopped/boarding state so the player cannot blow past stations.
+  private teleportToMissedStop() {
+    const { train } = this
+    train.s = this.next.s
+    train.v = 0
+    train.a = 0
+    train.jerk = 0
+    train.motor = 0
+    train.cylinder = SERVICE
+    this.overrun = false
+    this.atc.brake = 0
+    this.atc.warning = false
+    this.atc.emergency = false
+    this.lastOverrunCode = this.next.code
+    this.overrunTeleports++
+    this.beginStationDwell()
+  }
 
   // Explicit penalty recovery after stopping beyond the marker. Doors stay
   // closed and the missed station receives zero accuracy and timing points.
@@ -134,12 +197,15 @@ export class Service {
     if (this.complete || (this.waiting && this.index === this.stops.length - 1)) return
     this.ticks++
     if (this.waiting) {
-      if (this.time < this.releaseTime) {
+      const gate = this.departure.step(DT, this.time, notch, this.train.v)
+      if (!gate.unlocked) {
         this.train.step(-7)
         return
       }
       this.index++
       this.waiting = false
+    } else {
+      this.departure.step(DT, this.time, notch, this.train.v)
     }
     const { train, atc, profile, spacing } = this
     const k = this.position / spacing
@@ -166,12 +232,19 @@ export class Service {
       score.accuracy = score.timing = 0
       score.comfort = Math.max(0, score.comfort - 20)
     }
-    if (this.overrun) score.cm = Math.round((train.s - this.next.s) * 100)
+    if (this.overrun) {
+      score.cm = Math.round((train.s - this.next.s) * 100)
+      // Automatically teleport back to the missed station's exact stopping
+      // marker if stopped past +5 m OR blowing past +20 m without stopping.
+      if (train.v === 0 || train.s > this.next.s + 20) {
+        this.teleportToMissedStop()
+        return
+      }
+    }
     score.observe(train)
     if (!this.overrun && !train.v && Math.abs(train.s - this.next.s) <= 5 && this.blockEnd - 1 >= this.next.s) {
       score.finish(train.s - this.next.s, this.time - this.next.arrival)
-      this.releaseTime = Math.max(this.time + 20, this.next.departure)
-      this.waiting = true
+      this.beginStationDwell()
     }
   }
 }

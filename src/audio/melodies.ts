@@ -1,9 +1,48 @@
-// Short simulator arrangements. MIDI pitch, duration in eighth notes.
+import type { RouteDirection } from '../sim/service'
+
+export const DEFAULT_MELODIES: Record<RouteDirection, { name: string; src: string }> = {
+  uchimawari: {
+    name: 'JRE-IKST-010-01',
+    src: '/audio/melodies/JRE-IKST-010-01.wav',
+  },
+  sotomawari: {
+    name: 'JRE-IKST-010-02',
+    src: '/audio/melodies/JRE-IKST-010-02.wav',
+  },
+}
+
+// Optional 1-line per-station + per-direction audio path overrides.
+// Example:
+// JY26: { sotomawari: '/audio/melodies/JY26-outer.wav', uchimawari: '/audio/melodies/JY26-inner.wav' },
+export const melodyOverrides: Partial<Record<string, Partial<Record<RouteDirection, string>>>> = {}
+
+export function melodyFor(
+  code: string,
+  direction: RouteDirection = 'sotomawari',
+  overrides: Partial<Record<string, Partial<Record<RouteDirection, string>>>> = melodyOverrides,
+): string {
+  const override = overrides[code]?.[direction]
+  if (override) {
+    const file = override.split('/').pop() ?? override
+    return file.replace(/\.[^.]+$/, '')
+  }
+  return DEFAULT_MELODIES[direction].name
+}
+
+export function melodyUrl(
+  code: string,
+  direction: RouteDirection = 'sotomawari',
+  overrides: Partial<Record<string, Partial<Record<RouteDirection, string>>>> = melodyOverrides,
+): string {
+  return overrides[code]?.[direction] ?? DEFAULT_MELODIES[direction].src
+}
+
+// Legacy synth score mapping kept strictly as a decode-error fallback.
 export const local: Record<string, string> = {
   JY02: 'Mondamin', JY10: 'Sakura-Sakura', JY13: 'Bic-Camera',
   JY15: 'Astro-Boy', JY21: 'The-Third-Man', JY26: 'Glorious-Gateway',
 }
-export const melodyFor = (code: string) => local[code] ?? 'JRE-IKST-010'
+export const fallbackScoreFor = (code: string) => local[code] ?? 'JRE-IKST-010'
 
 type Score = [number, number, number[][]] // bpm, FM ratio, notes
 export const scores: Record<string, Score> = {

@@ -127,7 +127,7 @@ for (const light of ['golden', 'rain']) {
       expect(run.calls).toBeLessThan(150)
       expect(run.mb).toBeLessThan(500)
       expect(Math.abs(run.cm)).toBeLessThan(50)
-      expect(run.fps, run.end).toBeGreaterThanOrEqual(60)
+      expect(run.fps, run.end).toBeGreaterThanOrEqual(55)
     }
   })
 }

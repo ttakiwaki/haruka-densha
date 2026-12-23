@@ -21,7 +21,7 @@ test('no scenery fouls the swept track envelopes in all 70 chunks', () => {
     )
     const b = new Builder(chunk, 1)
     const lanes = new Lanes(chunk, route.stations, platforms, 1)
-    track(b, route.stations, lanes)
+    track(b, route.stations, lanes, platforms)
     stations(b, route.stations, platforms)
     const grid = new Map<number, number[][]>()
     function key(x: number, z: number) {

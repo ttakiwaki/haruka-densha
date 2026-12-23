@@ -43,7 +43,7 @@ const laneTangentStep = 0.05 * knotStep
 export function buildUchimawari({ chunks, stations, platforms }) {
   const lane = new Float64Array(samples).fill(innerOffset)
   for (const stop of stations) {
-    if (!platforms[stop.code]?.right) continue
+    if (!platforms[stop.code]) continue
     for (let i = 0; i < samples; i++) {
       const d = Math.abs(wrap(i * knotStep - stop.s + 105 + lengthM / 2) - lengthM / 2)
       const t = Math.max(0, Math.min(1, (330 - d) / 200))
@@ -169,11 +169,11 @@ export function buildUchimawari({ chunks, stations, platforms }) {
     const s = arcAt(startCw - cw) * scale
     const marker = innerAt(cw),
       tangent = tangentAt(cw)
-    // Platforms render at +4.72 m clockwise-right for right-hand stations
-    // and -4.72 m otherwise, while the inner lane sits at 4.4 or 10.5 m
-    // clockwise-right. The platform is therefore clockwise-left of the inner
-    // lane, which is the cab's right-hand side when travelling Uchimawari.
-    const platformX = spec.right ? platformCentre : -platformCentre
+    // With the inner lane widened to 10.5 m at all 30 stations, every
+    // station renders an inner-facing platform edge at +8.975 m (1.525 m
+    // from the inner track centre). That edge is clockwise-left of the
+    // inner lane, which is the cab's right-hand side in Uchimawari travel.
+    const platformX = spec.right ? 5.25 : 5.99
     const side = laneAt(cw) - platformX > 0 ? 'right' : 'left'
     return {
       code,

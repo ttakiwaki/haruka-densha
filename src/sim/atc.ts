@@ -7,6 +7,9 @@ export function envelope(distance: number, target = 0) {
 }
 
 export class Atc {
+  // Advisory mode is the default so cruising between stations never slams B7
+  // brakes or paints a nagging red speed cap. Set strict = true for full D-ATC.
+  strict = false
   limit = MAX_SPEED
   upcoming = MAX_SPEED
   stepKmh = 90
@@ -16,6 +19,19 @@ export class Atc {
   pattern = false
   emergency = false
   atcInterventions = 0
+
+  constructor(strict = false) {
+    this.strict = strict
+  }
+
+  setStrict(enabled: boolean) {
+    this.strict = enabled
+    if (!enabled) {
+      this.brake = 0
+      this.warning = false
+      this.emergency = false
+    }
+  }
 
   begin() {
     this.limit = MAX_SPEED
@@ -34,6 +50,12 @@ export class Atc {
 
   supervise(train: Train, notch = 0) {
     this.stepKmh = Math.round(this.limit * 3.6)
+    if (!this.strict) {
+      this.warning = false
+      this.emergency = false
+      this.brake = 0
+      return 0
+    }
     const warning = this.limit > 0 && train.v >= this.limit - 5 / 3.6
     if (warning && !this.warning) this.chimes++
     this.warning = warning

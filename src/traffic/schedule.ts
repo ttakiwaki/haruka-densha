@@ -1,15 +1,16 @@
 import type { Station } from '../sim/service'
 import { length, wrap } from '../world/route'
-import { bullet, keihin, opposing } from '../world/lanes'
+import { bullet, keihin, opposing, outer } from '../world/lanes'
 
 // A periodic position function avoids integrating invisible trains or resetting
 // a train as its chunk streams in. Locals have a 24 s dwell and linear speed ramps.
 export function schedule(stops: Station[], lane: number) {
-  const dir = lane === keihin ? 1 : -1
-  const cars = lane === opposing ? 11 : lane === bullet ? 16 : 10
+  const yamanote = lane === outer || lane === opposing
+  const dir = lane === outer || lane === keihin ? 1 : -1
+  const cars = yamanote ? 11 : lane === bullet ? 16 : 10
   const size = lane === bullet ? 25 : 20
-  const fleet = lane === opposing ? 19 : lane === bullet ? 8 : 16
-  const speed = lane === opposing ? 19 : 21
+  const fleet = yamanote ? 19 : lane === bullet ? 8 : 16
+  const speed = yamanote ? 19 : 21
   const ramp = 24
   const dwell = 24
   let cycle = 0

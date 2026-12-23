@@ -1,8 +1,8 @@
 import { Batch, Builder } from './batch'
 import { Lanes, gauge, height, opposing, keihin, bullet, pitch as step } from './lanes'
-import { span, wrap, type Stop } from './route'
+import { span, wrap, type Platforms, type Stop } from './route'
 
-export function track(b: Builder, stops: Stop[], lanes: Lanes) {
+export function track(b: Builder, stops: Stop[], lanes: Lanes, platforms?: Platforms) {
   const { metal, structure, gravel } = b
   const ties = new Batch()
   const plates = new Batch()
@@ -56,8 +56,10 @@ export function track(b: Builder, stops: Stop[], lanes: Lanes) {
         b.box(b.road, -182*b.dir,-9,0,334,2.8,56,0x567044)
         b.box(structure,-15*b.dir,-6.9,0,0.61,4.8,56,0xa39c86)
       }
-      const platform = stops.some((stop) => wrap((stop.s - s) * b.dir + 14) < 238)
-      const left = platform && inner < 8 ? -7.25 : -2.35
+      const leftPlatform = stops.some(
+        (stop) => !platforms?.[stop.code]?.right && wrap((stop.s - s) * b.dir + 14) < 238,
+      )
+      const left = leftPlatform ? -7.25 : -2.35
       const right = inner + 2.35
       for (const x of [left, right]) {
         for (const offset of [-0.115, 0.115]) b.box(metal, x + offset, 3.34, 0, 0.065, 7.65, 0.25, 0x656965)

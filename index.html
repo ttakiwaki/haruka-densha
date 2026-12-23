@@ -4,39 +4,359 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
-  <title>Yamanote Line · E235-0</title>
+  <title>Train Simulator</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+  <!-- Full-viewport 3/4 Hero + 1/4 Menu Rail Title Screen (shown when !location.search) -->
   <main id="launcher" hidden>
-    <section class="map-panel">
-      <div class="brand"><b>JY</b> 山手線 <span>Yamanote Line</span></div>
-      <svg id="map" viewBox="0 0 400 390" aria-label="Clockwise route map"></svg>
-      <div class="map-key">E235-0 &nbsp; / &nbsp; 11 cars <span>外回り &nbsp; ↻</span></div>
-    </section>
-    <form method="get" action="/">
-      <div class="kicker">Sotomawari &nbsp; / &nbsp; Clockwise</div>
-      <h2>Timetable</h2>
-      <p>34.5 km &nbsp; · &nbsp; 30 stations &nbsp; · &nbsp; 59 min</p>
-      <label>Start and return station<select id="start" name="start" required></select></label>
-      <div class="pair">
-        <label>Departure time<input id="departure" type="time" required value="10:00"></label>
-        <label>Weather<select name="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic showers</option></select></label>
+    <section class="hero-panel" aria-label="Line showcase">
+      <img class="hero-img" src="" alt="" decoding="async">
+      <div class="hero-vignette" aria-hidden="true"></div>
+      <div class="hero-overlay">
+        <div class="hero-brand-row">
+          <div class="line-badge hero-badge" aria-hidden="true"></div>
+          <div class="hero-title-group">
+            <h1 class="hero-title-ja"></h1>
+            <div class="hero-title-en"></div>
+          </div>
+        </div>
+        <div class="hero-meta">
+          <span class="hero-stock"></span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="hero-summary"></span>
+        </div>
       </div>
-      <input name="hour" type="hidden">
-      <label>Day–night cycle <output id="multiplier">1×</output>
-        <input name="cycle" type="range" min="1" max="60" value="1">
-      </label>
-      <details><summary id="preview"></summary><ol id="schedule"></ol></details>
-      <button type="submit">Start loop <span>→</span></button>
-      <a href="?slice=tokyo">Short drive &nbsp; · &nbsp; Tokyo → Akihabara ↗</a>
-    </form>
+    </section>
+
+    <aside class="menu-rail" aria-label="Main menu">
+      <div class="rail-header">
+        <div class="rail-wordmark">
+          <strong>Train Simulator</strong>
+          <span>WebGPU Cab Edition</span>
+        </div>
+        <button type="button" id="rail-back" class="rail-back" hidden>← Back</button>
+      </div>
+
+      <div class="rail-body">
+        <!-- Level 1: Top Menu -->
+        <section id="view-main" class="rail-view" aria-label="Primary navigation">
+          <div class="menu-list">
+            <button type="button" class="menu-item is-active" data-view="drive">
+              <span class="menu-item-label">
+                <span class="menu-item-ja">運転開始</span>
+                <span class="menu-item-en">DRIVE</span>
+              </span>
+              <span class="menu-item-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="menu-item" data-view="routes">
+              <span class="menu-item-label">
+                <span class="menu-item-ja">路線選択</span>
+                <span class="menu-item-en">ROUTES</span>
+              </span>
+              <span class="menu-item-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="menu-item" data-view="settings">
+              <span class="menu-item-label">
+                <span class="menu-item-ja">設定</span>
+                <span class="menu-item-en">SETTINGS</span>
+              </span>
+              <span class="menu-item-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="menu-item" data-view="controls">
+              <span class="menu-item-label">
+                <span class="menu-item-ja">操作方法</span>
+                <span class="menu-item-en">CONTROLS</span>
+              </span>
+              <span class="menu-item-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="menu-item" data-view="credits">
+              <span class="menu-item-label">
+                <span class="menu-item-ja">クレジット</span>
+                <span class="menu-item-en">CREDITS</span>
+              </span>
+              <span class="menu-item-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <a class="quick-slice-link" href="?slice=tokyo">
+            <span>Quick Preview · Tokyo → Akihabara</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </section>
+
+        <!-- Level 2: DRIVE Setup Drawer -->
+        <section id="view-drive" class="rail-view" hidden aria-label="Drive setup">
+          <div class="rail-section-title">
+            <h2>運転開始 · DRIVE</h2>
+            <span id="direction-kicker"></span>
+          </div>
+          <form id="drive-form" method="get" action="/">
+            <div class="field-label">
+              <span>Direction · 方向</span>
+              <div class="segmented" role="group" aria-label="Loop direction">
+                <button type="button" class="seg-btn is-selected" data-dir="sotomawari">
+                  <span>外回り ↻</span><small>Sotomawari</small>
+                </button>
+                <button type="button" class="seg-btn" data-dir="uchimawari">
+                  <span>内回り ↺</span><small>Uchimawari</small>
+                </button>
+              </div>
+              <select id="direction" name="direction" hidden aria-hidden="true">
+                <option value="sotomawari">Sotomawari</option>
+                <option value="uchimawari">Uchimawari</option>
+              </select>
+            </div>
+
+            <label class="field-label" for="start">
+              <span>Start Station · 発車駅</span>
+              <div class="station-select-wrap">
+                <span class="line-badge-sm theme-code" aria-hidden="true"></span>
+                <select id="start" name="start" required></select>
+              </div>
+            </label>
+
+            <div class="field-label">
+              <span>Conditions · 時間・天候</span>
+              <div class="chip-row" role="group" aria-label="Weather and time presets">
+                <button type="button" class="chip-btn is-selected" data-preset="golden">Golden Hour</button>
+                <button type="button" class="chip-btn" data-preset="rainy-night">Rainy Night</button>
+                <button type="button" class="chip-btn" data-preset="dynamic">Dynamic</button>
+              </div>
+            </div>
+
+            <div class="rail-pair">
+              <label class="field-label" for="departure">
+                <span>Departure</span>
+                <input id="departure" class="rail-input" type="time" required value="17:20">
+              </label>
+              <label class="field-label" for="launcher-weather">
+                <span>Weather</span>
+                <select id="launcher-weather" class="rail-input" name="weather">
+                  <option value="clear">Clear</option>
+                  <option value="rain">Rain</option>
+                  <option value="dynamic">Dynamic</option>
+                </select>
+              </label>
+            </div>
+
+            <input name="hour" type="hidden">
+            <input name="strictAtc" type="hidden" value="0" disabled>
+            <input name="quality" type="hidden" value="medium" disabled>
+
+            <label class="field-label">
+              <span>Day–Night Cycle</span>
+              <div class="rail-range-row">
+                <input name="cycle" type="range" min="1" max="60" value="1">
+                <output id="multiplier">1×</output>
+              </div>
+            </label>
+
+            <details class="mini-schedule">
+              <summary id="preview"></summary>
+              <ol id="schedule"></ol>
+            </details>
+
+            <button type="submit" class="depart-btn">発車 / DEPART →</button>
+          </form>
+        </section>
+
+        <!-- Level 2: ROUTES -->
+        <section id="view-routes" class="rail-view" hidden aria-label="Routes">
+          <div class="rail-section-title">
+            <h2>路線選択 · ROUTES</h2>
+            <span>Select operational line</span>
+          </div>
+          <div id="routes-list" class="rail-view"></div>
+        </section>
+
+        <!-- Level 2: SETTINGS -->
+        <section id="view-settings" class="rail-view" hidden aria-label="Settings">
+          <div class="rail-section-title">
+            <h2>設定 · SETTINGS</h2>
+            <span>Driving, graphics &amp; audio</span>
+          </div>
+          <div class="setting-card">
+            <label class="toggle-row">
+              <span>
+                Strict D-ATC Mode
+                <small>Off = advisory speed indicator</small>
+              </span>
+              <input id="pref-strict-atc" type="checkbox">
+            </label>
+          </div>
+          <div class="setting-card">
+            <label class="field-label" for="pref-quality">
+              <span>Quality Preset</span>
+              <select id="pref-quality" class="rail-input">
+                <option value="medium">Medium (60–120 FPS default)</option>
+                <option value="high">High (GTAO, SSR, shafts)</option>
+              </select>
+            </label>
+          </div>
+          <div class="setting-card">
+            <label class="field-label">
+              <span>Master Volume</span>
+              <div class="rail-range-row">
+                <input id="pref-master-vol" type="range" min="0" max="100" value="72">
+                <output id="pref-master-out">72%</output>
+              </div>
+            </label>
+            <label class="field-label">
+              <span>Voice Announcements</span>
+              <div class="rail-range-row">
+                <input id="pref-voice-vol" type="range" min="0" max="100" value="100">
+                <output id="pref-voice-out">100%</output>
+              </div>
+            </label>
+            <label class="field-label">
+              <span>Departure Melodies</span>
+              <div class="rail-range-row">
+                <input id="pref-melody-vol" type="range" min="0" max="100" value="100">
+                <output id="pref-melody-out">100%</output>
+              </div>
+            </label>
+          </div>
+          <button type="button" id="settings-credits-btn" class="rail-link-btn">
+            <span>OpenStreetMap Attribution &amp; Credits</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </section>
+
+        <!-- Level 2: CONTROLS -->
+        <section id="view-controls" class="rail-view" hidden aria-label="Controls">
+          <div class="rail-section-title">
+            <h2>操作方法 · CONTROLS</h2>
+            <span>Keyboard &amp; cab shortcuts</span>
+          </div>
+          <div class="controls-grid">
+            <div class="ctrl-row"><span>Power (P1–P5)</span><kbd>W / ↑</kbd></div>
+            <div class="ctrl-row"><span>Brake (B1–B8)</span><kbd>S / ↓</kbd></div>
+            <div class="ctrl-row"><span>Coast (N)</span><kbd>N</kbd></div>
+            <div class="ctrl-row"><span>Emergency Brake</span><kbd>Space</kbd></div>
+            <div class="ctrl-row"><span>Look Left / Right</span><kbd>← / →</kbd></div>
+            <div class="ctrl-row"><span>Electronic / Air Horn</span><kbd>H / J</kbd></div>
+            <div class="ctrl-row"><span>Mute Audio</span><kbd>M</kbd></div>
+            <div class="ctrl-row"><span>Toggle Driving HUD</span><kbd>V</kbd></div>
+            <div class="ctrl-row"><span>Toggle Perf Stats</span><kbd>F3</kbd></div>
+            <div class="ctrl-row"><span>Pause / Quick Menu</span><kbd>Esc</kbd></div>
+          </div>
+        </section>
+
+        <!-- Level 2: CREDITS (OpenStreetMap ODbL attribution lives here, zero driving watermark) -->
+        <section id="view-credits" class="rail-view" hidden aria-label="Credits">
+          <div class="rail-section-title">
+            <h2>クレジット · CREDITS</h2>
+            <span>Data attribution &amp; licenses</span>
+          </div>
+          <div id="credits-content"></div>
+        </section>
+      </div>
+
+      <footer class="rail-footer">
+        <div class="rail-keycaps">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+          <span><kbd>Enter</kbd> Select</span>
+          <span><kbd>Esc</kbd> Back</span>
+        </div>
+        <button type="button" id="osm-footer-btn" class="osm-footer-btn">Data © OpenStreetMap</button>
+      </footer>
+    </aside>
   </main>
+
+  <!-- Minimal top-left route chip during driving -->
   <header>
-    <b>JY</b>
-    <div><h1>Yamanote Line</h1><small>E235-0 · Ōsaki loop</small></div>
-    <a id="timetable" href="/">Timetable</a><a id="route" href="?slice=tokyo">Tokyo → Akihabara ↗</a><span id="backend">Starting…</span>
+    <b class="theme-code"></b>
+    <div><h1 class="header-line-name"></h1><small></small></div>
+    <a id="timetable" href="/">Menu</a>
+    <a id="route" href="?slice=tokyo">Tokyo → Akihabara ↗</a>
+    <span id="backend">Starting…</span>
   </header>
+
+  <!-- Slim Top-Center Station Pilot-Lamp Banner -->
+  <div id="station-banner" aria-live="polite" hidden>
+    <span class="banner-dot" aria-hidden="true"></span>
+    <span id="station-banner-ja"></span>
+    <span class="banner-sep" aria-hidden="true">·</span>
+    <span id="station-banner-en"></span>
+  </div>
+
+  <!-- Overrun recovery toast (styled consistently with top-center banner) -->
+  <div id="overrun-toast" role="status" hidden></div>
+
+  <canvas id="scene" aria-label="E235 cab view"></canvas>
+
+  <!-- Compact JR East–style Top-Right Telemetry Stack -->
+  <section id="drive-hud" aria-label="Driving controls">
+    <!-- 1. Time & Schedule -->
+    <div class="hud-block hud-time-row">
+      <div>
+        <div id="hud-clock" class="hud-mono-lg">--:--:--</div>
+        <div id="clock" class="hud-sub"></div>
+      </div>
+      <span id="hud-dir" class="hud-dir-pill"></span>
+    </div>
+
+    <!-- 2. Next Station Bar -->
+    <div class="hud-block hud-station-row">
+      <div class="hud-station-main">
+        <span id="hud-st-code" class="line-badge-sm"></span>
+        <div class="hud-station-names">
+          <span id="hud-st-ja" class="hud-st-ja"></span>
+          <span id="hud-st-en" class="hud-st-en"></span>
+        </div>
+      </div>
+      <span id="hud-door" class="hud-door-pill"></span>
+      <span id="status" class="hud-sr-sync"></span>
+    </div>
+
+    <!-- 3. Speed & Limit -->
+    <div class="hud-block hud-speed-block">
+      <div class="hud-speed-line">
+        <span id="hud-speed" class="hud-speed-num">0.0</span>
+        <span class="hud-speed-unit">km/h</span>
+      </div>
+      <div id="hud-limit-row" class="hud-limit-row">
+        <span id="hud-limit-tag" class="hud-limit-tag">ADV</span>
+        <span id="hud-limit-val" class="hud-limit-val">90 km/h</span>
+      </div>
+      <span id="drive" class="hud-sr-sync"></span>
+    </div>
+
+    <!-- 4. Distance to Stop + ±5 m stop-zone guide -->
+    <div class="hud-block hud-dist-block">
+      <div class="hud-dist-head">
+        <span class="hud-label">NEXT STOP</span>
+        <span id="hud-dist" class="hud-dist-val">—</span>
+      </div>
+      <div id="hud-stop-guide" class="hud-stop-guide" hidden>
+        <div class="hud-stop-track">
+          <div class="hud-stop-zone"></div>
+          <div id="hud-stop-pin" class="hud-stop-pin"></div>
+        </div>
+        <div class="hud-stop-scale">
+          <span id="hud-stop-min">-30</span><span>±5 m</span><span>+10</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Grade & Mascon Strip -->
+    <div class="hud-block hud-mascon-block">
+      <div class="hud-grade-mascon">
+        <div class="hud-grade">
+          <span class="hud-label">GRADE</span>
+          <span id="hud-grade" class="hud-grade-val">0.0‰</span>
+        </div>
+        <output id="handle" class="mascon-pill is-coast">N</output>
+      </div>
+      <input aria-label="Mascon" id="mascon" type="range" min="-8" max="5" value="0">
+      <div class="hud-key-hint">
+        <span>V HUD · F3 Stats · Esc Menu</span>
+        <span id="mute">M Mute</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Subtle bottom-left live condition strip (toggled cleanly by V) -->
   <section id="conditions" aria-label="Environment">
     <label>Time <output id="sky-time"></output>
       <input id="hour" aria-label="Time of day" type="range" min="0" max="23.99" step="0.01" value="10">
@@ -45,29 +365,47 @@
       <input id="cycle" aria-label="Cycle speed" type="range" min="1" max="60" value="1">
     </label>
     <label>Weather
-      <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic showers</option></select>
+      <select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="dynamic">Dynamic</option></select>
     </label>
     <label>Quality
       <select id="quality" title="Changing quality restarts the drive"><option value="medium">Medium</option><option value="high">High</option></select>
     </label>
   </section>
-  <canvas id="scene" aria-label="E235 cab view"></canvas>
-  <section id="controls" aria-label="Driving controls">
-    <div><output id="handle">N</output><span id="drive"></span></div>
-    <div id="status"></div><div id="clock"></div>
-    <input aria-label="Mascon" id="mascon" type="range" min="-8" max="5" value="0">
-    <div class="scale"><span>EB</span><span>N</span><span>P5</span></div>
-    <small>↑ Power · ↓ Brake · N Coast · Space EB</small>
-    <small>← → Look · H / J Horns · <span id="mute">M Mute</span></small>
-  </section>
-  <section aria-label="Live performance" id="hud">
+
+  <!-- Dev Performance Readout (hidden by default; press F3 to toggle) -->
+  <section aria-label="Live performance" id="hud" hidden>
     <div>FPS<strong id="fps">—</strong></div>
-    <div>Frame ms<strong id="ms">—</strong></div>
-    <div>Draw calls<strong id="calls">—</strong></div>
-    <div>Triangles<strong id="triangles">—</strong></div>
-    <div title="Estimated GPU memory tracked by Three.js">VRAM MB<strong id="memory">—</strong></div>
+    <div>ms<strong id="ms">—</strong></div>
+    <div>Calls<strong id="calls">—</strong></div>
+    <div>Tris<strong id="triangles">—</strong></div>
+    <div title="Estimated GPU memory tracked by Three.js">VRAM<strong id="memory">—</strong></div>
   </section>
-  <footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI DEM (processed)</a></footer>
+
+  <!-- Esc Pause / Quick Menu -->
+  <div id="pause-menu" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
+    <div class="pause-card">
+      <div class="pause-head">
+        <span class="line-badge-sm theme-code"></span>
+        <h2>Paused · 一時停止</h2>
+      </div>
+      <div class="pause-actions">
+        <button type="button" id="pause-resume" class="pause-btn is-primary">Resume Driving · 運転再開</button>
+        <label class="pause-toggle">
+          <span>Strict D-ATC Mode</span>
+          <input id="pause-strict-atc" type="checkbox">
+        </label>
+        <button type="button" id="pause-mute" class="pause-btn">Toggle Mute (M)</button>
+        <button type="button" id="pause-hud" class="pause-btn">Toggle Driving HUD (V)</button>
+        <button type="button" id="pause-stats" class="pause-btn">Toggle Perf Stats (F3)</button>
+      </div>
+      <div class="pause-controls">
+        <div><kbd>W/↑</kbd> Power <kbd>S/↓</kbd> Brake <kbd>N</kbd> Coast <kbd>Space</kbd> EB</div>
+        <div><kbd>←/→</kbd> Look <kbd>H/J</kbd> Horns <kbd>M</kbd> Mute</div>
+      </div>
+      <a class="pause-exit" href="/">Return to Title Screen · タイトルへ戻る</a>
+    </div>
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

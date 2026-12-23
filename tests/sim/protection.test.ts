@@ -6,8 +6,24 @@ import { Train, SERVICE, EB, braking } from '../../src/sim/train'
 const route = { lengthM: 2000, stations: [{code:'A', nameEn:'A', s:0}, {code:'B', nameEn:'B', s:1000}] }
 const flat = { grade: [0], curvature: [0] }
 
-test('P5 exceeds 70 before B7 intervention, power cut and 3 km/h hysteresis', () => {
-  const t = new Train(), atc = new Atc()
+test('advisory mode (default strictAtc: false) never slams B7 or penalizes mid-station cruising', () => {
+  const curvature = Array<number>(400).fill(0)
+  curvature[100] = 1 / 200
+  const run = new Service(route, { grade: Array<number>(400).fill(0), curvature })
+  expect(run.strictAtc).toBe(false)
+  run.train.s = 300
+  run.train.v = 24
+  for (let i = 0; i < 200; i++) {
+    run.step(5)
+    expect(run.atc.brake).toBe(0)
+    expect(run.atc.warning).toBe(false)
+    expect(run.atcInterventions).toBe(0)
+    expect(run.atc.limit).toBeLessThan(25)
+  }
+})
+
+test('P5 exceeds 70 before B7 intervention, power cut and 3 km/h hysteresis (strict D-ATC)', () => {
+  const t = new Train(), atc = new Atc(true)
   t.v = 65 / 3.6
   let overspeed = false
   for (let i = 0; i < 3000; i++) {
@@ -33,23 +49,36 @@ test('P5 exceeds 70 before B7 intervention, power cut and 3 km/h hysteresis', ()
   throw Error('No release')
 })
 
-test('neutral at 60 coasts through a clear station and overrun requires explicit recovery', () => {
+test('blowing past +20 m automatically teleports back to the missed stop marker at 0 km/h', () => {
   const run = new Service(route, flat)
   run.train.s = 900
   run.train.v = 60/3.6
-  for (let i=0;i<800;i++) {
+  for (let i = 0; i < 800 && !run.waiting; i++) {
     run.step(0)
     expect(run.atc.limit).toBe(25)
     expect(run.atc.brake).toBe(0)
   }
-  expect(run.overrun).toBe(true)
-  expect(run.waiting).toBe(false)
+  expect(run.overrunTeleports).toBe(1)
+  expect(run.lastOverrunCode).toBe('B')
+  expect(run.overrun).toBe(false)
+  expect(run.waiting).toBe(true)
+  expect(run.doorsOpen).toBe(true)
+  expect(run.train.s).toBe(run.next.s)
+  expect(run.train.v).toBe(0)
   expect(run.scores[0].overruns).toBe(1)
   expect(run.scores[0].accuracy).toBe(0)
-  expect(run.skipOverrun()).toBe(false)
-  while(run.train.v>0) run.step(-7)
-  expect(run.skipOverrun()).toBe(true)
-  expect(run.index).toBe(1)
+})
+
+test('stopping between +5 m and +20 m automatically teleports back to the exact stop marker', () => {
+  const run = new Service(route, flat)
+  run.train.s = run.next.s + 8
+  run.train.v = 1
+  while (!run.waiting) run.step(-7)
+  expect(run.overrunTeleports).toBe(1)
+  expect(run.waiting).toBe(true)
+  expect(run.train.s).toBe(run.next.s)
+  expect(run.train.v).toBe(0)
+  expect(run.doorsOpen).toBe(true)
 })
 
 test.each([-3,-4,-5])('manual notch %i stops within 50 cm with zero interventions', notch => {
@@ -66,8 +95,8 @@ test.each([-3,-4,-5])('manual notch %i stops within 50 cm with zero intervention
   expect(run.scores[0].accuracy).toBe(100)
 })
 
-test('red block latches EB until stationary, clear and manual EB selected', () => {
-  const run = new Service(route, flat)
+test('red block latches EB until stationary, clear and manual EB selected (strict D-ATC)', () => {
+  const run = new Service(route, flat, route.stations.length, 0, 'sotomawari', undefined, true)
   run.train.s = 399
   run.train.v = 3
   run.blockEnd = 400
@@ -84,10 +113,10 @@ test('red block latches EB until stationary, clear and manual EB selected', () =
   expect(run.atc.emergency).toBe(false)
 })
 
-test('descending curve pattern and tail clearance', () => {
+test('descending curve pattern and tail clearance (strict D-ATC)', () => {
   const curvature = Array<number>(400).fill(0)
   curvature[100] = 1 / 200
-  const run = new Service(route,{grade:Array<number>(400).fill(0),curvature})
+  const run = new Service(route,{grade:Array<number>(400).fill(0),curvature}, route.stations.length, 0, 'sotomawari', undefined, true)
   run.train.s=300
   run.train.v=22
   run.step(0)

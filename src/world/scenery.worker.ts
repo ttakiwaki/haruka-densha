@@ -19,7 +19,7 @@ function prepare(chunk: Chunk, config: Config, buffers: Transferable[]) {
   const { dir, stops, platforms, excluded } = config
   const b = new Builder(chunk, dir)
   const lanes = new Lanes(chunk, stops, platforms, dir)
-  const { ties, plates } = track(b, stops, lanes)
+  const { ties, plates } = track(b, stops, lanes, platforms)
   const signs = city(b, excluded, config.roofLimits)
   stations(b, stops, platforms)
   chunk.buildings = []
@@ -46,7 +46,7 @@ function prepare(chunk: Chunk, config: Config, buffers: Transferable[]) {
     ties: ties.pack(buffers),
     plates: plates.pack(buffers),
     city: signs?.pack(buffers),
-    signs: b.signs.map(({ batch, station }) => ({ batch: batch.pack(buffers), station })),
+    signs: b.signs.map(({ batch, station, inner }) => ({ batch: batch.pack(buffers), station, inner })),
   }
 }
 

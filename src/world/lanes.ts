@@ -21,10 +21,11 @@ export class Lanes {
     this.offset.fill(4.4)
     if (dir < 0) return
     for (const stop of stops) {
-      if (!platforms[stop.code].right) continue
+      if (!platforms[stop.code]) continue
       for (let i = 0; i <= 100; i++) {
         const d = Math.abs(wrap((chunk.id * 100 + i) * pitch - stop.s + 105 + 17250) - 17250)
-        // Open out for a 6.4 m island with smooth 200 m transitions.
+        // Open out at every station for an inner-track platform on Uchimawari's right
+        // (symmetric island for right=true; dedicated inner platform for right=false).
         const t = Math.max(0, Math.min(1, (330 - d) / 200))
         this.offset[i] = Math.max(this.offset[i], 4.4 + 6.1 * t * t * (3 - 2 * t))
       }

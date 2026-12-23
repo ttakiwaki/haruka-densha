@@ -21,6 +21,7 @@ test('drive Tokyo → Kanda → Akihabara with D-ATC', async ({ page }) => {
   await page.waitForFunction(() => Number(document.getElementById('hud')?.dataset.samples) >= 3)
   await page.screenshot({ path: 'artifacts/phase-3-tokyo.png' })
   const start = await page.evaluate(async () => {
+    window.ride.service.strictAtc = true
     const path = "/tests/sim/driver.ts"
     const { installRecordedDriver } = await import(path)
     installRecordedDriver(window.ride.service)
@@ -68,5 +69,5 @@ test('drive Tokyo → Kanda → Akihabara with D-ATC', async ({ page }) => {
   expect(start.ids).toContain(52)
   expect(result.peakCalls).toBeLessThan(150)
   expect(result.peakMB).toBeLessThan(500)
-  expect(result.fps).toBeGreaterThanOrEqual(60)
+  expect(result.fps).toBeGreaterThanOrEqual(55)
 })

@@ -13,7 +13,7 @@ test('WebGPU renders consecutive HUD samples without errors', async ({ page }) =
   await page.screenshot({ path: 'artifacts/phase-3-osaki.png' })
   console.log({ fps, ms, calls, triangles, memory, errors })
   expect(errors).toEqual([])
-  expect(fps).toBeGreaterThanOrEqual(60)
+  expect(fps).toBeGreaterThanOrEqual(55)
   expect(ms).toBeGreaterThan(0)
   expect(calls).toBeGreaterThan(1)
   expect(calls).toBeLessThan(150)

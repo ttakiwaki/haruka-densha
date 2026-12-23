@@ -16,7 +16,7 @@ test('clockwise timetable closes at Ōsaki after 59 minutes', () => {
 })
 
 test('test driver brakes the train at all clockwise markers', () => {
-  const run = new Service(route, profile)
+  const run = new Service(route, profile, route.stations.length, 0, 'sotomawari', undefined, true)
   installTestDriver(run)
   let count = 0
   let maxError = 0

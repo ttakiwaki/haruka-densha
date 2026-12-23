@@ -1,91 +1,315 @@
-import { rotate } from '../sim/slice'
+import { rotate, type RouteDirection } from '../sim/slice'
 import { timetable } from '../sim/service'
+import { parseUchimawariRoute, type UchimawariRouteData } from '../route/uchimawari'
 import type { Stop } from '../world/route'
+import { renderCredits } from './credits'
+import { loadPrefs, savePrefs } from './prefs'
+import {
+  ACTIVE_THEME,
+  AVAILABLE_ROUTES,
+  applyThemeCssVars,
+  formatRouteSummary,
+} from './theme'
 import './launcher.css'
 
-function map(stops: Stop[], select: HTMLSelectElement) {
-  const svg = document.querySelector('svg')!
-  const x = stops.map((s) => s.ll[0] * 0.816)
-  const y = stops.map((s) => -s.ll[1])
-  const scale = 330 / (Math.max(...y) - Math.min(...y))
-  const mid = (Math.max(...x) + Math.min(...x)) / 2
-  const points = stops.map((_, i) => [200 + (x[i] - mid) * scale, 28 + (y[i] - Math.min(...y)) * scale])
-  function shape(tag: string, attrs: Record<string, number | string>) {
-    const node = document.createElementNS(svg.namespaceURI, tag)
-    for (const key in attrs) node.setAttribute(key, String(attrs[key]))
-    svg.append(node)
-    return node
-  }
-  shape('polygon', {
-    points: points.join(' '),
-    fill: 'none',
-    stroke: '#99d43c',
-    'stroke-width': 6,
-    'stroke-linejoin': 'round',
-  })
-  shape('text', { x: 200, y: 191, 'text-anchor': 'middle', class: 'turn' }).textContent = '↻'
-  shape('text', { x: 200, y: 215, 'text-anchor': 'middle' }).textContent = 'TOKYO'
-  const major = ['JY24', 'JY20', 'JY17', 'JY13', 'JY09', 'JY05', 'JY01', 'JY25']
-  const dots = stops.map((s, i) => {
-    const [cx, cy] = points[i]
-    if (major.includes(s.code)) {
-      const left = cx < 200 && s.code !== 'JY25'
-      shape('text', {
-        x: cx + (left ? -13 : 13),
-        y: cy + 4,
-        'text-anchor': left ? 'end' : 'start',
-      }).textContent = s.code === 'JY24' ? 'Ōsaki' : s.nameEn
-    }
-    const dot = shape('circle', { cx, cy, r: 5 })
-    const title = document.createElementNS(svg.namespaceURI, 'title')
-    title.textContent = s.code + ' ' + s.nameEn
-    dot.append(title)
-    dot.addEventListener('click', () => {
-      select.value = s.code
-      select.dispatchEvent(new Event('change'))
-    })
-    return dot
-  })
-  return () => dots.forEach((dot, i) => dot.classList.toggle('active', i === select.selectedIndex))
+type OptionStation = { code: string; name: string; nameEn: string; s: number }
+type RailView = 'main' | 'drive' | 'routes' | 'settings' | 'controls' | 'credits'
+type WeatherPreset = 'golden' | 'rainy-night' | 'dynamic'
+
+const WEATHER_PRESETS: Record<WeatherPreset, { time: string; weather: 'clear' | 'rain' | 'dynamic'; cycle: number }> = {
+  golden: { time: '17:20', weather: 'clear', cycle: 1 },
+  'rainy-night': { time: '21:15', weather: 'rain', cycle: 1 },
+  dynamic: { time: '10:00', weather: 'dynamic', cycle: 20 },
 }
 
+const displayName = (code: string, nameEn: string) => (code === 'JY24' ? 'Ōsaki' : nameEn)
+
 export async function launcher() {
+  const theme = ACTIVE_THEME
+  applyThemeCssVars(theme)
+  document.documentElement.style.setProperty('--hero-object-position', theme.heroObjectPosition)
+  document.title = `${theme.nameJa} / ${theme.nameEn} · ${theme.rollingStock}`
+
   const panel = document.getElementById('launcher')!
   document.body.classList.add('planning')
   panel.hidden = false
-  const form = document.querySelector('form')!
-  const select = document.querySelector<HTMLSelectElement>('#start')!
-  const time = document.querySelector<HTMLInputElement>('#departure')!
-  const speed = form.querySelector<HTMLInputElement>('[name=cycle]')!
+
+  // Hydrate hero showcase exclusively from theme config
+  const heroImg = panel.querySelector<HTMLImageElement>('.hero-img')!
+  heroImg.src = theme.heroImage
+  heroImg.alt = theme.heroAlt
+  panel.querySelector('.hero-badge')!.textContent = theme.code
+  panel.querySelector('.hero-title-ja')!.textContent = theme.nameJa
+  panel.querySelector('.hero-title-en')!.textContent = theme.nameEn
+  panel.querySelector('.hero-stock')!.textContent = theme.rollingStock
+  panel.querySelector('.hero-summary')!.textContent = formatRouteSummary(theme)
+  panel.querySelectorAll('.theme-code').forEach((el) => {
+    el.textContent = theme.code
+  })
+
+  // Render compliant OSM credits inside CREDITS drawer
+  renderCredits(document.getElementById('credits-content')!)
+
+  // Populate ROUTES cards from config
+  const routesList = document.getElementById('routes-list')!
+  routesList.replaceChildren()
+  for (const r of AVAILABLE_ROUTES) {
+    const card = document.createElement('div')
+    card.className = 'route-card' + (r.available ? ' is-active' : ' is-disabled')
+    const top = document.createElement('div')
+    top.className = 'route-card-top'
+    const nameWrap = document.createElement('div')
+    nameWrap.className = 'route-card-name'
+    const badge = document.createElement('span')
+    badge.className = 'line-badge-sm'
+    badge.style.borderColor = r.color
+    badge.textContent = r.code
+    nameWrap.append(badge, document.createTextNode(`${r.nameJa} / ${r.nameEn}`))
+    const pill = document.createElement('span')
+    pill.className = 'route-pill'
+    pill.textContent = r.available ? 'Active' : 'Soon'
+    top.append(nameWrap, pill)
+    const meta = document.createElement('div')
+    meta.className = 'route-card-meta'
+    meta.textContent = `${r.rollingStock} · ${formatRouteSummary(r)}`
+    card.append(top, meta)
+    routesList.append(card)
+  }
+
+  // Two-level view switching + keyboard navigation
+  const views = new Map<RailView, HTMLElement>()
+  for (const name of ['main', 'drive', 'routes', 'settings', 'controls', 'credits'] as const) {
+    views.set(name, document.getElementById(`view-${name}`)!)
+  }
+  const backBtn = document.getElementById('rail-back')!
+  const menuButtons = Array.from(panel.querySelectorAll<HTMLButtonElement>('#view-main .menu-item'))
+  let currentView: RailView = 'main'
+  let focusedIndex = 0
+  const historyStack: RailView[] = []
+
+  function setActiveMenu(idx: number) {
+    focusedIndex = ((idx % menuButtons.length) + menuButtons.length) % menuButtons.length
+    menuButtons.forEach((b, i) => b.classList.toggle('is-active', i === focusedIndex))
+  }
+
+  function showView(next: RailView, push = true) {
+    if (next === currentView) return
+    if (push) historyStack.push(currentView)
+    currentView = next
+    for (const [key, el] of views) el.hidden = key !== next
+    backBtn.hidden = next === 'main'
+  }
+
+  function goBack() {
+    if (currentView === 'main') return
+    const prev = historyStack.pop() ?? 'main'
+    currentView = prev
+    for (const [key, el] of views) el.hidden = key !== prev
+    backBtn.hidden = prev === 'main'
+    if (prev === 'main') menuButtons[focusedIndex]?.focus()
+  }
+
+  setActiveMenu(0)
+  menuButtons.forEach((btn, i) => {
+    btn.addEventListener('mouseenter', () => setActiveMenu(i))
+    btn.addEventListener('focus', () => setActiveMenu(i))
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.view as RailView | undefined
+      if (target) showView(target)
+    })
+  })
+  backBtn.addEventListener('click', goBack)
+  document.getElementById('osm-footer-btn')!.addEventListener('click', () => showView('credits'))
+  document.getElementById('settings-credits-btn')!.addEventListener('click', () => showView('credits'))
+
+  // Load station metadata for the DRIVE drawer
+  const form = document.getElementById('drive-form') as HTMLFormElement
+  const directionInput = document.getElementById('direction') as HTMLSelectElement
+  const startSelect = document.getElementById('start') as HTMLSelectElement
+  const timeInput = document.getElementById('departure') as HTMLInputElement
+  const weatherSelect = form.querySelector<HTMLSelectElement>('[name=weather]')!
+  const cycleInput = form.querySelector<HTMLInputElement>('[name=cycle]')!
+  const cycleOutput = document.getElementById('multiplier')!
+  const strictHidden = form.querySelector<HTMLInputElement>('[name=strictAtc]')!
+  const qualityHidden = form.querySelector<HTMLInputElement>('[name=quality]')!
+  const segButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.seg-btn'))
+  const chipButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.chip-btn'))
+  const kicker = document.getElementById('direction-kicker')!
+
+  // Settings persistence
+  const prefs = loadPrefs()
+  const setStrict = document.getElementById('pref-strict-atc') as HTMLInputElement
+  const setQuality = document.getElementById('pref-quality') as HTMLSelectElement
+  const setMaster = document.getElementById('pref-master-vol') as HTMLInputElement
+  const setVoice = document.getElementById('pref-voice-vol') as HTMLInputElement
+  const setMelody = document.getElementById('pref-melody-vol') as HTMLInputElement
+  const syncPrefInputs = () => {
+    setStrict.checked = prefs.strictAtc
+    setQuality.value = prefs.quality
+    setMaster.value = String(prefs.masterVol)
+    setVoice.value = String(prefs.voiceVol)
+    setMelody.value = String(prefs.melodyVol)
+    document.getElementById('pref-master-out')!.textContent = `${prefs.masterVol}%`
+    document.getElementById('pref-voice-out')!.textContent = `${prefs.voiceVol}%`
+    document.getElementById('pref-melody-out')!.textContent = `${prefs.melodyVol}%`
+    strictHidden.value = prefs.strictAtc ? '1' : '0'
+    strictHidden.disabled = !prefs.strictAtc
+    qualityHidden.value = prefs.quality
+    qualityHidden.disabled = prefs.quality === 'medium'
+  }
+  syncPrefInputs()
+  setStrict.onchange = () => {
+    prefs.strictAtc = setStrict.checked
+    savePrefs(prefs)
+    syncPrefInputs()
+  }
+  setQuality.onchange = () => {
+    prefs.quality = setQuality.value === 'high' ? 'high' : 'medium'
+    savePrefs(prefs)
+    syncPrefInputs()
+  }
+  for (const [el, key, outId] of [
+    [setMaster, 'masterVol', 'pref-master-out'],
+    [setVoice, 'voiceVol', 'pref-voice-out'],
+    [setMelody, 'melodyVol', 'pref-melody-out'],
+  ] as const) {
+    el.oninput = () => {
+      prefs[key] = Number(el.value)
+      document.getElementById(outId)!.textContent = `${prefs[key]}%`
+      savePrefs(prefs)
+    }
+  }
+
+  // Weather/Time quick chips
+  function selectChip(preset: WeatherPreset) {
+    chipButtons.forEach((b) => b.classList.toggle('is-selected', b.dataset.preset === preset))
+    const cfg = WEATHER_PRESETS[preset]
+    timeInput.value = cfg.time
+    weatherSelect.value = cfg.weather
+    cycleInput.value = String(cfg.cycle)
+    cycleOutput.textContent = `${cfg.cycle}×`
+  }
+  chipButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset as WeatherPreset | undefined
+      if (p && p in WEATHER_PRESETS) selectChip(p)
+    })
+  })
+  selectChip('golden')
+
   const response = await fetch('/route/stations.json')
   if (!response.ok) throw Error('Missing station timetable')
   const { stations, lengthM }: { stations: Stop[]; lengthM: number } = await response.json()
-  for (const s of stations) {
-    select.add(new Option(s.code + '   ' + s.name + '   ' + (s.code === 'JY24' ? 'Ōsaki' : s.nameEn), s.code))
+  let innerRoute: UchimawariRouteData | undefined
+  let innerLoad: Promise<UchimawariRouteData> | undefined
+  let activeStations: OptionStation[] = stations
+  let activeLength = lengthM
+  let currentDirection: RouteDirection = 'sotomawari'
+
+  const loadInner = () => {
+    innerLoad ??= fetch('/route/uchimawari.json').then(async (res) => {
+      if (!res.ok) throw Error('Missing Uchimawari timetable')
+      innerRoute = parseUchimawariRoute(await res.json())
+      return innerRoute
+    })
+    return innerLoad
   }
-  const highlight = map(stations, select)
+
+  function populate(list: OptionStation[], preferred: string) {
+    startSelect.replaceChildren()
+    for (const s of list) {
+      startSelect.add(new Option(`${s.code}  ${s.name} · ${displayName(s.code, s.nameEn)}`, s.code))
+    }
+    startSelect.value = list.some((s) => s.code === preferred) ? preferred : list[0].code
+  }
+
   function update() {
-    const start = stations[select.selectedIndex].s
-    const stops = timetable(rotate({ stations, lengthM }, start))
-    highlight()
-    document.getElementById('preview')!.textContent = 'Next · ' + stops[0].nameEn + '   /   View timetable'
+    const originCode = startSelect.value
+    const startS = activeStations.find((s) => s.code === originCode)?.s ?? 0
+    const stops = timetable(rotate({ stations: activeStations, lengthM: activeLength }, startS))
+    const isInner = currentDirection === 'uchimawari'
+    const dirMeta = isInner ? theme.directions.secondary : theme.directions.primary
+    kicker.textContent = `${dirMeta.labelJa} · ${dirMeta.labelEn} (${dirMeta.subEn}) ${dirMeta.arrow}`
+    segButtons.forEach((b) => b.classList.toggle('is-selected', b.dataset.dir === currentDirection))
+    document.getElementById('preview')!.textContent =
+      `Next · ${stops[0].code} ${displayName(stops[0].code, stops[0].nameEn)}`
+
     const list = document.getElementById('schedule')!
     list.replaceChildren()
     for (const stop of stops) {
       const row = document.createElement('li')
+      if (stop.code === originCode) row.className = 'is-origin'
+      const left = document.createElement('span')
+      const codeEl = document.createElement('span')
+      codeEl.className = 'st-code'
+      codeEl.textContent = stop.code
+      left.append(codeEl, document.createTextNode(displayName(stop.code, stop.nameEn)))
       const stamp = document.createElement('span')
-      stamp.textContent =
-        '+' + Math.floor(stop.arrival / 60) + ':' + String(stop.arrival % 60).padStart(2, '0')
-      row.append(stop.code + '   ' + stop.nameEn, stamp)
+      stamp.className = 'st-time'
+      stamp.textContent = `+${Math.floor(stop.arrival / 60)}:${String(stop.arrival % 60).padStart(2, '0')}`
+      row.append(left, stamp)
       list.append(row)
     }
   }
-  select.onchange = update
-  speed.oninput = () => {
-    document.getElementById('multiplier')!.textContent = speed.value + '×'
+
+  async function applyDirection(chosen: RouteDirection) {
+    const selectedCode = startSelect.value
+    directionInput.value = chosen
+    if (chosen === 'uchimawari') {
+      const data = innerRoute ?? (await loadInner())
+      if (directionInput.value !== 'uchimawari') return
+      activeStations = data.stations
+      activeLength = data.lengthM
+    } else {
+      activeStations = stations
+      activeLength = lengthM
+    }
+    currentDirection = chosen
+    populate(activeStations, selectedCode)
+    update()
+  }
+
+  directionInput.onchange = () =>
+    void applyDirection(directionInput.value === 'uchimawari' ? 'uchimawari' : 'sotomawari')
+  segButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const d = btn.dataset.dir === 'uchimawari' ? 'uchimawari' : 'sotomawari'
+      void applyDirection(d)
+    })
+  })
+  startSelect.onchange = update
+  cycleInput.oninput = () => {
+    cycleOutput.textContent = `${cycleInput.value}×`
   }
   form.onsubmit = () => {
-    form.querySelector<HTMLInputElement>('[name=hour]')!.value = String(time.valueAsNumber / 3600000)
+    const ms = Number.isFinite(timeInput.valueAsNumber) ? timeInput.valueAsNumber : 10 * 3600000
+    form.querySelector<HTMLInputElement>('[name=hour]')!.value = String(ms / 3600000)
   }
+
+  populate(stations, stations[0].code)
   update()
+
+  // Full keyboard navigation (↑/↓ navigate, Enter select, Esc back)
+  window.addEventListener('keydown', (event) => {
+    if (panel.hidden) return
+    const tag = (event.target as HTMLElement | null)?.tagName
+    const inField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA'
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      goBack()
+      return
+    }
+    if (currentView === 'main' && !inField) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setActiveMenu(focusedIndex + 1)
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setActiveMenu(focusedIndex - 1)
+      } else if (event.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A') {
+        event.preventDefault()
+        menuButtons[focusedIndex]?.click()
+      }
+    }
+  })
 }

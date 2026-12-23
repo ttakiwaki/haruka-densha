@@ -41,7 +41,15 @@ export function installTestDriver(run: Service) {
 // Precompute driver commands before browser frame timing starts so the
 // benchmark measures the simulator, not the test driver's predictions.
 export function installRecordedDriver(run: Service) {
-  const rehearsal = new Service(run.route, run.profile, run.stops.length, run.position)
+  const rehearsal = new Service(
+    run.route,
+    run.profile,
+    run.stops.length,
+    run.position,
+    run.direction,
+    undefined,
+    run.strictAtc,
+  )
   const commands = new Int8Array(650000)
   let notch = 5
   while (rehearsal.ticks < commands.length && !(rehearsal.waiting && rehearsal.index === rehearsal.stops.length - 1)) {

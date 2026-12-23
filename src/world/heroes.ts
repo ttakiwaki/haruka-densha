@@ -41,24 +41,24 @@ function terminal(b: Builder, i: number, tokyo: boolean) {
     auxiliary(b, 32.7 * b.dir, 2.5)
     island(b, i, 38.7 * b.dir, 2.5, 0x398369)
   } else {
-    for (const x of [11, 23, 35, 47]) {
-      island(b, i, x, 0, x === 23 ? 0x369566 : 0xbe3344)
-      if (x > 11) auxiliary(b, x - 6)
+    for (const x of [17, 29, 41, 53]) {
+      island(b, i, x, 0, x === 29 ? 0x369566 : 0xbe3344)
+      if (x > 17) auxiliary(b, x - 6)
     }
   }
   if (i % 2 === 0) {
-    b.box(b.structure, 8.4, -2.6, 0, 0.47, 14.3, 0.47, 0xaca69e)
-    for (const x of [-4.7, 8.4]) {
+    b.box(b.structure, 6.0, -2.6, 0, 0.47, 14.3, 0.47, 0xaca69e)
+    for (const x of [-4.7, 6.0]) {
       b.box(b.metal, x, 5.8, 0, 0.29, 2.95, 0.34, iron)
       for (const s of [-1, 1]) b.box(b.metal, x + s * 1.66, 6.35, 0, 3.96, 0.18, 0.22, iron, s * 0.51)
     }
-    b.box(b.metal, 1.9, 7.52, 0, 22.4, 0.33, 0.3, iron)
-    for (let j = -8; j <= 10; j++) b.box(b.metal, j, 7.99, 0, 0.088, 1.29, 0.1, iron, j % 2 ? 0.85 : -0.85)
+    b.box(b.metal, 0.7, 7.52, 0, 20.0, 0.33, 0.3, iron)
+    for (let j = -8; j <= 8; j++) b.box(b.metal, j, 7.99, 0, 0.088, 1.29, 0.1, iron, j % 2 ? 0.85 : -0.85)
   }
-  for (const x of [-4.7, 8.4]) {
-    b.box(b.roof, x, 7.49, 0, 9.86, 0.2, 5.15, 0xe2e2d9)
+  for (const x of [-4.7, 6.0]) {
+    b.box(b.roof, x, 7.49, 0, x < 0 ? 9.86 : 7.6, 0.2, 5.15, 0xe2e2d9)
     b.box(b.metal, x, 7.1, 0, 0.29, 0.64, 5.15, iron)
-    b.box(b.lamps, x + 2, 7.31, 0, 0.16, 0.06, 4.8, 0xfff3df)
+    b.box(b.lamps, x + (x < 0 ? 2 : 1.5), 7.31, 0, 0.16, 0.06, 4.8, 0xfff3df)
   }
   b.box(b.metal, 2, 8.44, 0, 21, 0.16, 0.3, iron)
   if (i % 4 === 0) b.box(b.roof, 1.9, 8.61, 0, 4.3, 0.14, 5, 0x8eacb8)
@@ -117,7 +117,7 @@ function concourse(b: Builder) {
     b.box(b.metal, i * 4.4, 13.74, 17.46, 0.22, 8.79, 0.21, rail, i % 2 ? 0.52 : -0.52)
     b.box(b.lamps, i * 4.4, 16.9, 17.56, 4.22, 0.16, 0.11, 0xffebbb)
   }
-  for (const x of [-52, -28, -4.7, 11, 35]) {
+  for (const x of [-52, -28, -4.7, 15.5, 35]) {
     for (const z of [-13, 13]) b.box(b.structure, x, 0, z, 1.65, 18.2, 1.86, 0xbabab5)
   }
 }

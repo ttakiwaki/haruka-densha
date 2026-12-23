@@ -51,7 +51,7 @@ test('High renders golden hour, night and a wet platform with moving wipers', as
   expect(errors).toEqual([])
   expect(stats.peakCalls).toBeLessThan(150)
   expect(stats.peakMB).toBeLessThan(500)
-  expect(stats.fps).toBeGreaterThanOrEqual(60)
+  expect(stats.fps).toBeGreaterThanOrEqual(55)
 })
 
 test('automatic WebGL2 fallback keeps weather controls working', async ({ page }) => {

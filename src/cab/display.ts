@@ -36,6 +36,7 @@ export function display(service: Service) {
     color: string,
     limit?: number,
     upcoming?: number,
+    strict = false,
   ) {
     const y = 295,
       r = 163
@@ -59,16 +60,19 @@ export function display(service: Service) {
       if (i % 10 === 0)
         text(Math.round((max * i) / 60), x + 124 * Math.cos(a), y + 124 * Math.sin(a), 26, dim)
     }
-    if (limit !== undefined) arc(Math.max(0, limit - 1), limit + 1, r + 15, 23, "#ff4455")
+    if (limit !== undefined) {
+      if (strict) arc(Math.max(0, limit - 1), limit + 1, r + 15, 23, '#ff4455')
+      else arc(Math.max(0, limit - 0.8), limit + 0.8, r + 13, 14, '#5fa8c9')
+    }
     if (upcoming !== undefined) {
       c.save()
       c.translate(x, y)
       c.rotate(angle(upcoming))
-      c.fillStyle = orange
+      c.fillStyle = strict ? orange : '#68d4ff'
       c.beginPath()
-      c.moveTo(r+5,0)
-      c.lineTo(r+28,-10)
-      c.lineTo(r+28,10)
+      c.moveTo(r + 5, 0)
+      c.lineTo(r + 28, -10)
+      c.lineTo(r + 28, 10)
       c.fill()
       c.restore()
     }
@@ -83,16 +87,43 @@ export function display(service: Service) {
   }
   const { train, atc } = service
   function update(notch: number) {
+    const strict = atc.strict
+    const dist = service.next.s - train.s
+    const showGuide = !service.waiting && dist <= 200 && dist >= -10
     box(0, 0, 2048, 520, '#09141e')
     box(0, 0, 2048, 71, '#223444')
     box(0, 0, 11, 71, lime)
-    text('D-ATC', 101, 39, 39)
-    text(atc.stepKmh, 247, 39, 50, orange)
+    text(strict ? 'D-ATC' : 'ADV', 101, 39, 39, strict ? white : '#7fd8ff')
+    text(atc.stepKmh, 247, 39, 50, strict ? orange : '#7fd8ff')
     text('km/h', 347, 39, 31, dim)
-    text(atc.emergency ? 'ATC EB' : atc.brake ? 'ATC B7' : atc.warning ? '警告' : '運転', 590, 39, 36, atc.brake ? '#ff4455' : atc.warning ? orange : lime)
-    text(atc.pattern ? 'P' : '', 742, 39, 40, orange)
+    text(
+      strict
+        ? atc.emergency
+          ? 'ATC EB'
+          : atc.brake
+            ? 'ATC B7'
+            : atc.warning
+              ? '警告'
+              : '運転'
+        : '通常',
+      590,
+      39,
+      36,
+      strict && atc.brake ? '#ff4455' : strict && atc.warning ? orange : lime,
+    )
+    text(strict && atc.pattern ? 'P' : '', 742, 39, 40, orange)
     text('E235', 874, 39, 39)
-    dial(230, train.v * 3.6, 120, '速度', 'km/h', lime, atc.limit * 3.6, atc.upcoming < atc.limit ? atc.upcoming * 3.6 : undefined)
+    dial(
+      230,
+      train.v * 3.6,
+      120,
+      '速度',
+      'km/h',
+      lime,
+      atc.limit * 3.6,
+      atc.upcoming < atc.limit ? atc.upcoming * 3.6 : undefined,
+      strict,
+    )
     dial(645, (train.cylinder / SERVICE) * 440, 600, 'ブレーキ', 'kPa', '#68d4ff')
     text(labels[notch + 8], 920, 150, 68, notch < 0 ? orange : lime)
     for (let i = 0; i < 13; i++) {
@@ -108,21 +139,62 @@ export function display(service: Service) {
       39,
       43,
     )
-    text(service.overrun ? 'OVERRUN' : service.waiting ? '停車中' : '次 駅', 1150, 151, 38, dim)
+    text(service.overrun ? '過走' : service.waiting ? '停車中' : '次 駅', 1150, 151, 38, service.overrun ? '#ff5566' : dim)
     text(service.next.nameEn, 1450, 151, Math.min(60, 670 / service.next.nameEn.length))
-    text(Math.round(service.next.s - train.s) + ' m', 1867, 151, 54, lime)
-    box(1074, 218, 931, 2, line)
+    const distText = showGuide ? dist.toFixed(1) + ' m' : Math.round(dist) + ' m'
+    const distColor = showGuide
+      ? Math.abs(dist) <= 5
+        ? lime
+        : dist < -5
+          ? '#ff5566'
+          : orange
+      : lime
+    text(distText, 1867, 151, 54, distColor)
+    if (showGuide) {
+      // Compact stop-zone alignment bar: coarse 0..200 m afar, zoomed -10..+30 m near stop.
+      const bx = 1076,
+        by = 216,
+        bw = 928,
+        bh = 26
+      const near = dist <= 30
+      const maxD = near ? 30 : 200
+      const minD = near ? -10 : -10
+      const xOf = (d: number) => bx + ((maxD - Math.max(minD, Math.min(maxD, d))) / (maxD - minD)) * bw
+      box(bx, by, bw, bh, '#162836')
+      const z0 = xOf(5),
+        z1 = xOf(-5)
+      box(z0, by, z1 - z0, bh, '#1e5c3a')
+      box(xOf(0) - 2, by - 4, 4, bh + 8, '#ffffff')
+      // Cab position needle
+      const px = xOf(dist)
+      box(px - 5, by - 5, 10, bh + 10, Math.abs(dist) <= 5 ? lime : dist < -5 ? '#ff5566' : orange)
+      text(near ? '30 m' : '200 m', bx + 42, by + bh / 2, 18, dim)
+      text('停止 ±5m', xOf(0), by + bh + 16, 16, '#c7f589')
+    } else {
+      box(1074, 218, 931, 2, line)
+    }
     for (let i = 0; i < 11; i++) {
       const x = 1076 + i * 85
-      box(x, 266, 77, 74, '#b9c9d2')
-      box(x, 315, 77, 13, lime)
-      text(11 - i, x + 38, 292, 34, '#182832')
-      for (let j = 0; j < 4; j++) box(x + j * 20, 357, 15, 20, service.waiting ? orange : lime)
+      box(x, 286, 77, 64, '#b9c9d2')
+      box(x, 329, 77, 11, lime)
+      text(11 - i, x + 38, 308, 33, '#182832')
+      for (let j = 0; j < 4; j++) box(x + j * 20, 362, 15, 18, service.doorsOpen ? orange : lime)
     }
-    text(service.waiting ? '戸開' : '戸閉', 1134, 445, 36, service.waiting ? orange : lime)
-    text('ATC ' + service.atcInterventions, 1370, 445, 35)
-    text('架線電圧', 1640, 445, 34, dim)
-    text('1,500 V', 1895, 445, 41)
+    const ready = service.pilotLamp
+    text(service.doorsOpen ? '戸開' : '戸閉', 1134, 445, 34, service.doorsOpen ? orange : lime)
+    c.beginPath()
+    c.arc(1218, 445, 13, 0, Math.PI * 2)
+    c.fillStyle = ready ? lime : '#2f414d'
+    c.fill()
+    c.lineWidth = 2.5
+    c.strokeStyle = ready ? '#dfffa6' : '#586d7a'
+    c.stroke()
+    text(ready ? '発車可' : '鎖錠', 1295, 445, 28, ready ? lime : dim)
+    const chorus = service.departure.chorus
+    if (chorus > 0) text('♪' + chorus, 1408, 445, 30, chorus === 1 ? orange : lime)
+    text(strict ? 'ATC ' + service.atcInterventions : '目安', 1538, 445, 31, strict ? white : dim)
+    text('架線電圧', 1735, 445, 30, dim)
+    text('1,500 V', 1915, 445, 38)
     texture.needsUpdate = true
   }
   return { texture, update }

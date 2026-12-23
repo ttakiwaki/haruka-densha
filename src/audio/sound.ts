@@ -47,6 +47,28 @@ export function play(to: AudioNode, buffer: AudioBuffer, time = to.context.curre
   return node
 }
 
+export function playFadable(to: AudioNode, buffer: AudioBuffer, time = to.context.currentTime) {
+  const fader = gain(to, 1)
+  const source = play(fader, buffer, time)
+  source.onended = () => fader.disconnect()
+  let stopped = false
+  return {
+    stop(fadeSeconds = 0.02) {
+      if (stopped) return
+      stopped = true
+      const now = to.context.currentTime
+      fader.gain.cancelScheduledValues(now)
+      fader.gain.setValueAtTime(fader.gain.value, now)
+      fader.gain.linearRampToValueAtTime(0, now + fadeSeconds)
+      try {
+        source.stop(now + fadeSeconds + 0.005)
+      } catch {
+        // Source may already have ended.
+      }
+    },
+  }
+}
+
 function room(to: AudioNode, seconds: number, delay: number, hz: number) {
   const ctx = to.context
   const level = gain(to, 0)

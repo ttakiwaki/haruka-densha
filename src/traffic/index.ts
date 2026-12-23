@@ -1,13 +1,14 @@
 import { DynamicDrawUsage, Group, InstancedMesh, Matrix4, Vector3 } from 'three/webgpu'
 import type { Stream } from '../world/stream'
 import { chunkAt, sample, span, wrap, type Stop } from '../world/route'
-import { opposing, keihin, bullet, height } from '../world/lanes'
+import { outer, opposing, keihin, bullet, height } from '../world/lanes'
 import { schedule } from './schedule'
 import { car, paint } from './car'
 
 export class Traffic {
   readonly root = new Group()
   readonly lines
+  private readonly travel: number
   private tangent = new Vector3()
   private front = new Vector3()
   private back = new Vector3()
@@ -19,12 +20,16 @@ export class Traffic {
   constructor(
     private world: Stream,
     stops: Stop[],
+    inner = false,
   ) {
+    this.travel = inner ? -1 : 1
     const material = paint()
-    this.lines = [opposing, keihin, bullet].map((lane) => {
+    const lanes = inner ? [outer, keihin, bullet] : [opposing, keihin, bullet]
+    this.lines = lanes.map((lane) => {
       const run = schedule(stops, lane)
+      const visual = lane === outer ? opposing : lane
       const meshes = [0, 1, -1].map((end) => {
-        const mesh = new InstancedMesh(car(lane, end), material, end ? 4 : run.cars * 4)
+        const mesh = new InstancedMesh(car(visual, end), material, end ? 4 : run.cars * 4)
         mesh.instanceMatrix.setUsage(DynamicDrawUsage)
         mesh.frustumCulled = false // individual cars are culled by chainage before submission
         mesh.count = 0
@@ -59,10 +64,10 @@ export class Traffic {
       line.nearest = Infinity
       for (let i = 0; i < run.fleet; i++) {
         const head = run.head(i, this.time)
-        const delta = wrap(head - s + 17250) - 17250
+        const delta = this.travel * (wrap(head - s + 17250) - 17250)
         if (delta < -550 || delta > 1400) continue
         for (let j = 0; j < cars; j++) {
-          const d = delta - dir * (j + 0.5) * size
+          const d = delta - this.travel * dir * (j + 0.5) * size
           if (d < -65 || d > 975) continue
           const a = head - dir * j * size
           if (!this.point(a, lane, this.front) || !this.point(a - dir * size, lane, this.back)) continue

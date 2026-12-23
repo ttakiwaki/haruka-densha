@@ -15,6 +15,7 @@ test('live worklet, hold horns, mute, 30 station scores and Japanese PA', async 
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`) })
   await page.goto('/?start=JY24')
   await expect(page.locator('#backend')).toHaveText('WebGPU')
   await page.keyboard.down('h')
@@ -56,5 +57,104 @@ test('live worklet, hold horns, mute, 30 station scores and Japanese PA', async 
   })
   expect(durations).toHaveLength(123)
   expect(durations.every(d => d && d > 1 && d < 30)).toBe(true)
+  // Sotomawari melody uses real JRE-IKST-010-02.wav (~8.885 s).
+  const sotoMelody = await page.evaluate(() => window.trigger('JY24', 'melody'))
+  expect(sotoMelody).toBeGreaterThan(8.5)
+  expect(sotoMelody).toBeLessThan(9.3)
+  expect(errors).toEqual([])
+})
+
+test('Uchimawari voices, JRE-IKST-010 WAV assets, and departure chorus gating', async ({ page }) => {
+  const errors: string[] = []
+  const audioStatus: Record<string, number> = {}
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('response', r => {
+    const url = r.url()
+    if (url.endsWith('.wav') || url.endsWith('.opus')) audioStatus[new URL(url).pathname] = r.status()
+    if (r.status() >= 400) errors.push(`${r.status()} ${url}`)
+  })
+  await page.goto('/?direction=uchimawari&start=JY24')
+  await expect(page.locator('#backend')).toHaveText('WebGPU')
+  await page.keyboard.press('h')
+  await page.waitForFunction(() => window.audio?.state === 'running' && !!window.engine.motor)
+  await page.keyboard.up('h')
+
+  // Verify both WAV melody files serve with HTTP 200.
+  const wavChecks = await page.evaluate(async () => {
+    const [r1, r2] = await Promise.all([
+      fetch('/audio/melodies/JRE-IKST-010-01.wav'),
+      fetch('/audio/melodies/JRE-IKST-010-02.wav'),
+    ])
+    return {
+      m01: r1.status,
+      m01Bytes: (await r1.arrayBuffer()).byteLength,
+      m02: r2.status,
+      m02Bytes: (await r2.arrayBuffer()).byteLength,
+    }
+  })
+  expect(wavChecks.m01).toBe(200)
+  expect(wavChecks.m02).toBe(200)
+  expect(wavChecks.m01Bytes).toBeGreaterThan(100000)
+  expect(wavChecks.m02Bytes).toBeGreaterThan(100000)
+
+  // Trigger all 30 stations x 4 Uchimawari cues (90 Opus voices + 30 melodies = 120).
+  const durations = await page.evaluate(async () => {
+    const results: number[] = []
+    for (const { code } of window.ride.stops) {
+      for (const kind of ['uchimawari-next', 'uchimawari-arrival', 'melody', 'uchimawari-platform'] as const) {
+        results.push((await window.trigger(code, kind)) ?? 0)
+      }
+    }
+    return results
+  })
+  expect(durations).toHaveLength(120)
+  expect(durations.every(d => d > 1 && d < 30)).toBe(true)
+
+  // Uchimawari melody uses real JRE-IKST-010-01.wav (~7.764 s).
+  const uchiMelody = await page.evaluate(() => window.trigger('JY24', 'melody'))
+  expect(uchiMelody).toBeGreaterThan(7.4)
+  expect(uchiMelody).toBeLessThan(8.2)
+  await page.evaluate(() => window.trigger.stopMelody(0.02))
+
+  // Verify DepartureGate Chorus 1 lock -> Chorus 2 unlock -> Power cutoff in live page.
+  const gateState = await page.evaluate(() => {
+    const { departure } = window.ride.service
+    const eventsBefore = departure.chorusEvents
+    const cutsBefore = departure.cutEvents
+    departure.beginStop('JY26', 1, 100, 120)
+    const duringBoarding = { locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp }
+    const start1 = departure.step(0.01, departure.chorusStartAt, 0, 0)
+    const duringC1 = { phase: departure.phase, locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp, chorus: departure.chorus }
+    const step2 = departure.step(departure.chorusDuration, departure.chorusStartAt + departure.chorusDuration, 0, 0)
+    const duringC2 = { phase: departure.phase, locked: departure.locked, doorsOpen: departure.doorsOpen, pilotLamp: departure.pilotLamp, chorus: departure.chorus }
+    const cut = departure.step(0.01, departure.chorusStartAt + departure.chorusDuration + 0.01, 1, 0)
+    return {
+      duringBoarding,
+      start1,
+      duringC1,
+      step2,
+      duringC2,
+      cut,
+      phaseAfterCut: departure.phase,
+      chorusEventsDelta: departure.chorusEvents - eventsBefore,
+      cutEventsDelta: departure.cutEvents - cutsBefore,
+      closingEvents: departure.closingEvents,
+      lockedDuration: departure.lockedDuration,
+    }
+  })
+  expect(gateState.duringBoarding).toEqual({ locked: true, doorsOpen: true, pilotLamp: false })
+  expect(gateState.start1.startedChorus1).toBe(true)
+  expect(gateState.duringC1).toMatchObject({ phase: 'chorus1', locked: true, doorsOpen: true, pilotLamp: false, chorus: 1 })
+  expect(gateState.step2).toMatchObject({ startedChorus2: true, unlocked: true })
+  expect(gateState.duringC2).toMatchObject({ phase: 'chorus2', locked: false, doorsOpen: false, pilotLamp: true, chorus: 2 })
+  expect(gateState.cut.cutMelody).toBe(true)
+  expect(gateState.phaseAfterCut).toBe('cut')
+  expect(gateState.chorusEventsDelta).toBe(2)
+  expect(gateState.cutEventsDelta).toBe(1)
+  expect(gateState.lockedDuration).toBeLessThanOrEqual(20)
+
+  expect(Object.values(audioStatus).every(s => s === 200)).toBe(true)
+  expect(Object.keys(audioStatus).length).toBeGreaterThanOrEqual(92)
   expect(errors).toEqual([])
 })

@@ -91,7 +91,7 @@ export class Builder {
   readonly membrane = new Batch()
   readonly domes = new Batch()
 
-  readonly signs: { batch: Batch; station: number }[] = []
+  readonly signs: { batch: Batch; station: number; inner?: boolean }[] = []
   readonly structure = new Batch()
   readonly platform = new Batch()
   readonly lamps = new Batch()

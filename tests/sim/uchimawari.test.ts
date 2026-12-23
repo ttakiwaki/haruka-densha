@@ -99,13 +99,13 @@ test('Uchimawari inner spline, forward tangents, stop markers, platform sides an
       t.x * station.tangent.x + t.y * station.tangent.y + t.z * station.tangent.z,
     ).toBeGreaterThan(0.999)
 
-    // Rendered platforms sit at +4.72 m clockwise-right for right-hand
-    // stations and -4.72 m otherwise, while the inner lane is 10.5 m or
-    // 4.4 m clockwise-right. Every platform is therefore clockwise-left of
-    // the inner lane, which is the cab's right when heading Uchimawari.
+    // With the inner lane widened to 10.5 m at all 30 stations, every
+    // station renders an inner-facing platform edge at +8.975 m (1.525 m
+    // from the inner track centre). That edge is clockwise-left of the
+    // inner lane, which is the cab's right when heading Uchimawari.
     const spec = platforms[station.code]
-    const platformX = spec.right ? 4.72 : -4.72
-    const laneOffset = spec.right ? data.lane.platformOffsetM : data.lane.baseOffsetM
+    const platformX = spec.right ? 5.25 : 5.99
+    const laneOffset = data.lane.platformOffsetM
     expect(station.platformSide).toBe('right')
     expect(station.platformSide).toBe(laneOffset - platformX > 0 ? 'right' : 'left')
   }
@@ -145,8 +145,9 @@ test('Uchimawari inner spline, forward tangents, stop markers, platform sides an
   expect(uchimawariBlockAt(data, data.lengthM).id).toBe(0)
 })
 
-test('holding P5 on Uchimawari exceeds a curve limit before reactive B7 and releases below limit - 3 km/h', () => {
+test('holding P5 on Uchimawari exceeds a curve limit before reactive B7 and releases below limit - 3 km/h (strict D-ATC)', () => {
   const { service: run } = uchimawari(data)
+  run.strictAtc = true
   expect(run.train.v).toBe(0)
   expect(run.atcInterventions).toBe(0)
   let braking = false
@@ -184,29 +185,26 @@ test('holding P5 on Uchimawari exceeds a curve limit before reactive B7 and rele
   throw Error('No reactive D-ATC release')
 })
 
-test('coasting in N into a clear Uchimawari station does not auto-brake and triggers OVERRUN', () => {
+test('coasting in N past a clear Uchimawari station teleports back to the stop marker at 0 km/h', () => {
   const { service: run } = uchimawari(data, 'JY25')
   expect(run.next.code).toBe('JY26')
   run.train.s = run.next.s - 100
   run.train.v = 60 / 3.6
   run.blockEnd = Infinity
-  for (let i = 0; i < 1200 && !run.overrun; i++) {
+  for (let i = 0; i < 1200 && !run.waiting; i++) {
     run.step(0)
     expect(run.atc.limit).toBe(MAX_SPEED)
     expect(run.atc.brake).toBe(0)
     expect(run.atcInterventions).toBe(0)
-    expect(run.waiting).toBe(false)
   }
-  expect(run.overrun).toBe(true)
-  expect(run.train.s).toBeGreaterThan(run.next.s + 5)
-  expect(run.train.v).toBeGreaterThan(0)
-  expect(run.waiting).toBe(false)
+  expect(run.overrunTeleports).toBe(1)
+  expect(run.lastOverrunCode).toBe('JY26')
+  expect(run.overrun).toBe(false)
+  expect(run.waiting).toBe(true)
+  expect(run.doorsOpen).toBe(true)
+  expect(run.train.s).toBe(run.next.s)
+  expect(run.train.v).toBe(0)
   expect(run.scores[0].overruns).toBe(1)
   expect(run.scores[0].accuracy).toBe(0)
   expect(run.scores[0].timing).toBe(0)
-  expect(run.skipOverrun()).toBe(false)
-  while (run.train.v > 0) run.step(-7)
-  expect(run.skipOverrun()).toBe(true)
-  expect(run.index).toBe(1)
-  expect(run.next.code).toBe('JY27')
 })
