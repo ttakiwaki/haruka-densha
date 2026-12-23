@@ -25,6 +25,37 @@ test('title screen split hero, keyboard nav, DRIVE drawer, and OSM CREDITS panel
   })
   expect(heroStatus).toBe(200)
 
+  // Verify Haruka branding & completely static hero background (zero drift/shake)
+  await expect(page).toHaveTitle('Haruka — Tokyo Rail Simulator')
+  await expect(page.locator('.rail-wordmark strong')).toHaveText('Haruka')
+  await expect(page.locator('.rail-wordmark span')).toHaveText('Tokyo Rail Simulator')
+  const heroStyleA = await page.evaluate(() => {
+    const img = document.querySelector<HTMLImageElement>('.hero-img')!
+    const panel = document.querySelector<HTMLElement>('.hero-panel')!
+    const csImg = getComputedStyle(img)
+    const csPanel = getComputedStyle(panel)
+    const rect = img.getBoundingClientRect()
+    return {
+      imgAnim: csImg.animationName,
+      imgTransform: csImg.transform,
+      panelAnim: csPanel.animationName,
+      panelTransform: csPanel.transform,
+      rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+    }
+  })
+  expect(heroStyleA.imgAnim).toBe('none')
+  expect(heroStyleA.imgTransform).toBe('none')
+  expect(heroStyleA.panelAnim).toBe('none')
+  expect(heroStyleA.panelTransform).toBe('none')
+  await page.waitForTimeout(400)
+  const heroRectB = await page.evaluate(() => {
+    const rect = document.querySelector<HTMLImageElement>('.hero-img')!.getBoundingClientRect()
+    return { x: rect.x, y: rect.y, w: rect.width, h: rect.height }
+  })
+  expect(heroRectB).toEqual(heroStyleA.rect)
+
+  await expect(page.locator('#rail-back')).toBeHidden()
+
   // Verify zero scrollbars / overflow on 100vw × 100vh split screen
   const overflow = await page.evaluate(() => ({
     sw: document.documentElement.scrollWidth,
@@ -45,6 +76,7 @@ test('title screen split hero, keyboard nav, DRIVE drawer, and OSM CREDITS panel
   await expect(page.locator('#view-main .menu-item').nth(0)).toHaveClass(/is-active/)
   await page.keyboard.press('Enter')
   await expect(page.locator('#view-drive')).toBeVisible()
+  await expect(page.locator('#rail-back')).toBeVisible()
   await page.locator('summary').click()
   await expect(page.locator('.depart-btn')).toBeInViewport()
   await page.screenshot({ path: `${OUT_DIR}/drive-drawer.png` })

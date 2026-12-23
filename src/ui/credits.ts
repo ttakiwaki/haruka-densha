@@ -54,7 +54,7 @@ export function renderCredits(container: HTMLElement) {
 
   const note = document.createElement('p')
   note.className = 'credit-footnote'
-  note.textContent = 'Independent fan simulation. Not affiliated with JR East.'
+  note.textContent = 'Haruka is an independent fan simulation. Not affiliated with JR East.'
   section.append(note)
 
   container.append(section)

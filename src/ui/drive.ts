@@ -35,7 +35,7 @@ function masconClass(notch: number): string {
 export async function drive() {
   const theme = ACTIVE_THEME
   applyThemeCssVars(theme)
-  document.title = `${theme.nameJa} / ${theme.nameEn} · ${theme.rollingStock}`
+  document.title = `Haruka · ${theme.nameJa} / ${theme.nameEn}`
   document.querySelectorAll('.theme-code').forEach((el) => {
     el.textContent = theme.code
   })

@@ -336,3 +336,23 @@ Completed 2026-12-21. Added scripts/fetch-cc0-textures.mjs and cached five sets 
   - `npm run build`: passed (`514 ms`; `dist/assets/index-HeV_3q-u.js 1,014.11 kB`, `288.26 kB` gzip; existing Vite chunk warning).
   - Full `npm run verify:e2e` (25 tests): `21/25` on initial full run, **`0` console/page/network errors**; after fixing 3 outdated test assertions (`audio.e2e.ts` `beginStop` arg, `scene.e2e.ts` `#hud` selector, `uchimawari.e2e.ts` Conductor `phase: 'ready'`) and re-running the 4 affected specs, **`24/25` E2E tests pass** — including `phase8i.e2e.ts` (`15.8s`), `audio.e2e.ts` (`2/2`), `heroes.e2e.ts` (`59.89–60.00 FPS`, `107–117` calls), `uchimawari.e2e.ts` (`4/4`, `59.67–60.00 FPS`, `107–118` calls), `scene.e2e.ts` (`2/2`, `60 FPS`, `101` calls), `weather.e2e.ts` (`2/2`, High `60 FPS`, `139` calls, `240.01 MB`; WebGL2 fallback downgrade verified), `loop.e2e.ts` High (`59.84 FPS`, `149` peak calls, `257.75 MB`), and `loop.e2e.ts` Medium (`59.93 FPS`, `138–140` peak calls, `190.92 MB`, `seen: [500, 209, 171]` — pre-existing Phase 8D Keihin-Tōhoku `seen[1]` check now passes!).
   - Single remaining test delta in `loop.e2e.ts` Medium: `final.geometries: 131` vs `baseline.geometries: 127` (`+4`, `mb: 178.83 → 178.93` `+0.09 MB`, `textures: 46 → 46`) because the train stops at `34499.906 m` (`chunk 69`, mounting `[68, 69, 0, 1, 2]`) instead of `0 m` (`chunk 0`, mounting `[69, 0, 1, 2, 3]`) and `main.ts`'s `100 ms` chunk poller tracks `service.train.s`. All `.ts` modules verified `< 400` lines.
+
+
+## Phase 8J — Final v1.0 Touches ("Haruka" Branding & Static Title Screen)
+
+2026-12-22. Rebranded the simulator to **Haruka** and eliminated all title-screen hero shaking/motion without touching any 3D world, physics, audio, or route files. No `git push` performed.
+
+- **Files changed:**
+  - `index.html` — Updated `<title>` to `Haruka — Tokyo Rail Simulator` and replaced the menu rail header (`Train Simulator` / `WebGPU Cab Edition`) with `Haruka` / `Tokyo Rail Simulator`.
+  - `src/ui/launcher.ts` — Updated `document.title` to `Haruka — Tokyo Rail Simulator`.
+  - `src/ui/drive.ts` — Updated `document.title` to `Haruka · ${theme.nameJa} / ${theme.nameEn}`.
+  - `src/ui/credits.ts` — Updated footer attribution note to `Haruka is an independent fan simulation. Not affiliated with JR East.` (left accurate `Three.js WebGPU` technical engine credit in the Credits drawer).
+  - `src/ui/launcher.css` — Removed `@keyframes hero-drift`, `animation`, `transform-origin`, and `will-change: transform` from `.hero-img` (explicit `transform: none; animation: none;`); tightened `.rail-wordmark strong` (`14px`, `0.24em` tracking) for crisp uppercase `HARUKA` typography; added `.rail-back[hidden] { display: none !important; }` to fix the stray `← BACK` button visible on the main menu due to `display: inline-flex` overriding `[hidden]`. Updated top comment.
+  - `tests/e2e/phase8e.e2e.ts` — Added assertions verifying `Haruka — Tokyo Rail Simulator` title, `HARUKA` / `TOKYO RAIL SIMULATOR` wordmark text, computed `animationName === 'none'` and `transform === 'none'` on `.hero-img` and `.hero-panel`, identical `.hero-img` bounding box across 400 ms, and `#rail-back` hidden on main menu / visible inside sub-drawers.
+- **Title-screen motion audit:** Confirmed `src/main.ts` does not initialize `WebGPURenderer` or any `requestAnimationFrame` loop when `!location.search`; `body.planning` and `#launcher` lock `100vw × 100vh` with `overflow: hidden`; `.hero-panel` and `.hero-img` have zero animations, transitions, transforms, or scrollbar layout shifts.
+- **Visual inspection:** Captured and inspected `artifacts/phase8j/title.png` (plus `artifacts/phase8e/drive-drawer.png` and `artifacts/phase8e/credits-panel.png`). Confirmed crisp `HARUKA` / `TOKYO RAIL SIMULATOR` typography, zero layout overflow/scrollbars, hidden `← BACK` button on the main menu (visible inside `DRIVE`), and static hero framing.
+- **Verification results:**
+  - `npx tsc --noEmit`: passed (`0` errors).
+  - `npx vitest run`: passed (`16/16` files, `69/69` tests, `43.05s`).
+  - `npm run verify:e2e` (25 tests, `7.4m`): **`24/25` passed**, `0` console/page/network errors (`phase8e.e2e.ts` passed including all new Haruka and static-hero assertions; only failure is the pre-existing Phase 8I `loop.e2e.ts` Medium chunk-69 delta `final.geometries: 131` vs `baseline: 127`).
+  - Re-ran `npx tsc --noEmit && npx playwright test tests/e2e/phase8e.e2e.ts` after adding `.rail-back[hidden] { display: none !important; }`: **`2/2` passed (`11.5s`)**, `artifacts/phase8j/title.png` refreshed and re-inspected.

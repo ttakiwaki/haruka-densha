@@ -1,4 +1,4 @@
-/* Full-viewport JR East Train Simulator–inspired title screen (3/4 Hero + 1/4 Menu Rail) */
+/* Full-viewport Haruka title screen (3/4 Hero + 1/4 Menu Rail) */
 
 body.planning {
   margin: 0;
@@ -39,20 +39,10 @@ body.planning > :is(header, canvas, #drive-hud, #station-banner, #hud, #overrun-
   height: 100%;
   object-fit: cover;
   object-position: var(--hero-object-position, 42% 52%);
-  transform-origin: 48% 52%;
-  animation: hero-drift 28s ease-in-out infinite alternate;
-  will-change: transform;
+  transform: none;
+  animation: none;
   user-select: none;
   pointer-events: none;
-}
-
-@keyframes hero-drift {
-  from {
-    transform: scale(1.01) translate3d(0, 0, 0);
-  }
-  to {
-    transform: scale(1.06) translate3d(-0.8%, -0.5%, 0);
-  }
 }
 
 .hero-vignette {
@@ -183,8 +173,8 @@ body.planning > :is(header, canvas, #drive-hud, #station-banner, #hud, #overrun-
 }
 
 .rail-wordmark strong {
-  font-size: 12px;
-  letter-spacing: 0.18em;
+  font-size: 14px;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   color: rgba(242, 247, 250, 0.96);
   margin: 0;
@@ -211,6 +201,10 @@ body.planning > :is(header, canvas, #drive-hud, #station-banner, #hud, #overrun-
   text-transform: uppercase;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
+}
+
+.rail-back[hidden] {
+  display: none !important;
 }
 
 .rail-back:hover,

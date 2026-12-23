@@ -28,7 +28,7 @@ export async function launcher() {
   const theme = ACTIVE_THEME
   applyThemeCssVars(theme)
   document.documentElement.style.setProperty('--hero-object-position', theme.heroObjectPosition)
-  document.title = `${theme.nameJa} / ${theme.nameEn} · ${theme.rollingStock}`
+  document.title = 'Haruka — Tokyo Rail Simulator'
 
   const panel = document.getElementById('launcher')!
   document.body.classList.add('planning')
