@@ -236,3 +236,38 @@ Completed 2026-12-21. Added scripts/fetch-cc0-textures.mjs and cached five sets 
     - `manual.e2e.ts` & `phase8d.e2e.ts`: passed (`10.8s`)
     - `loop.e2e.ts`: jump-in (`4.7s`), eastern corridor 3-line traffic, and High full loop (`59.63 FPS`, `131` calls, `258.11 MB`) passed. Medium full loop (`59.60 FPS`, `122` calls, `179.44 MB`) hit only the pre-existing Phase 8D `seen[1]` Keihin-Tōhoku encounter-phase assertion (`[493, 0, 142]`).
   - No `git push` performed.
+
+## Phase 8F + 8G — Uchimawari platform audit & OSM-driven realistic Yamanote surroundings
+
+2026-12-22. Completed Combined Phase 8F + 8G without modifying `src/sim/`, `src/audio/`, `public/route/uchimawari.json`, `data/announcements.json`, or the Phase 8E title screen/HUD. No `git push` performed.
+
+- **Phase 8F (All 30 stations verified):** Audited every station across `public/route/platforms.json`, `public/route/stations.json`, `public/route/uchimawari.json`, `data/announcements.json`, `src/world/lanes.ts`, `src/world/stations.ts`, and `src/ui/drive.ts`. All 30 stations already have widened `10.5 m` inner lanes, flush `+8.975 m` inner platforms (`1.525 m` gap), `platformSide: "right"` in `uchimawari.json`, matching `R ▶` HUD indicators, and matching `右側` Japanese `.opus` voices (`0` mismatches; no voice regeneration needed).
+  - **Fixed signboard/pier clipping & duplicate column at `hall()` stations (`JY05` Ueno, `JY13` Ikebukuro, `JY25` Shinagawa):** Shifted `innerPlatformBay` double-sided signboard framing to `z = 0.48`, skipped duplicate thin metal columns when `hall()` draws piers, and spaced `hall()` inner concrete piers at `10 m` (`i % 2 === 0`) so every odd `i % 6 === 3` signboard hangs completely unobstructed between piers from both travel directions.
+- **Phase 8G-1 (OSM extraction & chunk compilation):** Added `scripts/extract-env.mjs` and `scripts/env-chunks.mjs`, extracting real corridor surroundings from the cached `.cache/Tokyo.osm.pbf` into compact `data/yamanote-env.json.gz` (`204.6 KB` gzipped, `883 KB` raw; underground culvert `宇田川暗渠` and `layer < 0` tunnels filtered out):
+  - `958` greenery polygons (Meiji Jingu / Yoyogi Park, Ueno Park, Yanaka, Kyū-Shiba-Rikyū, Rikugien, Shinjuku Gyoen, Toyama Park)
+  - `75` tree rows, `76` water polygons, `27` rivers/canals (`目黒川`, `神田川`, `渋谷川`, `古川`, `日本橋川`, `汐留川`, canals)
+  - `1,198` roads including `151` elevated bridges/Shuto Expressway viaducts
+  - `20` `landuse=railway` rail yards (`東京総合車両ベース`, `東京新幹線車両ベース`, `上野検車区`, `田端信号場駅`)
+  - `70` `railway=level_crossing` nodes, `132` retaining walls / cliffs / embankments
+  - Wired into `scripts/compile-route.mjs` (`--offline` byte-for-byte reproducible via `data/yamanote-env.json.gz`), keeping all 70 chunks at `15 MB` total on disk (`splineLength: 34500.0067 m`, `maxTurn: 1.5515°`). Excluded **`337`** misplaced filler buildings via `spanningBuildings`: `{ green: 258, water: 0, river: 3, yard: 76, road: 0 }`.
+- **Phase 8G-2 (Instanced, draw-call-safe rendering & platform/building detail):**
+  - Added `src/world/envMaterials.ts` (57 lines), `src/world/envGeometry.ts` (85 lines), and `src/world/environment.ts` (319 lines), running off-thread inside `src/world/scenery.worker.ts` and mounted with shared materials/geometry and distance culling in `src/world/stream.ts`.
+  - Vertex-colored `envGround` (parks, woods, gardens, cemeteries, grass, rail-yard ballast, green embankment slopes), reflective rippled `envWater` with concrete canal walls & steel rail bridge girders, instanced layered Japanese trees (`envTrees`, capped at `280`/chunk, cleared outside rail envelopes), lowered sloped concrete retaining walls with top guardrails (opened at river crossings), elevated Shuto Expressway / road viaducts cleanly above catenary wires with taller sodium/LED poles & night clearance strips, dummy parallel yard tracks, curved 2-knot acoustic noise barriers, relay cabinets (outer-only where Keihin-Tōhoku is present), and level crossing gate/flasher props.
+  - Added platform life in `src/world/stations.ts` (segmented yellow tactile blocks, JR-style red/blue drink vending machines, waiting benches, overhead LED next-train sign boxes) and richer architectural variety/rooftop penthouses/lit night windows in `src/world/city.ts` and `src/shaders/facade.ts`.
+  - Expanded `tests/world/clearance.test.ts` to test `buildEnvironment` across all 70 chunks (`0` violations across all 4 lanes).
+- **Files added:** `data/yamanote-env.json.gz`, `scripts/extract-env.mjs`, `scripts/env-chunks.mjs`, `src/world/envMaterials.ts`, `src/world/envGeometry.ts`, `src/world/environment.ts`, `tests/e2e/phase8fg.e2e.ts`.
+- **Files edited:** `scripts/compile-route.mjs`, `public/route/stations.json`, `public/route/chunks/chunk_00.json..chunk_69.json`, `src/world/route.ts`, `src/world/scenery.worker.ts`, `src/world/stream.ts`, `src/world/stations.ts`, `src/world/city.ts`, `src/shaders/facade.ts`, `tests/world/clearance.test.ts`.
+- **Visual inspection (`artifacts/phase8fg/*.png`, `report-{golden,rain}.json`):** Captured & inspected 20 PNGs (Golden Hour + Rainy Night): `01-harajuku-yoyogi`, `02-ueno-nippori`, `03-meguro-river-cut`, `04-shinagawa-yard`, `05a-uchi-jy19-harajuku`, `05b-uchi-jy05-ueno`, `05c-uchi-jy25-shinagawa`, `05d-uchi-jy05-approach`, `06-shuto-expressway`, `07-ikebukuro-overpass`.
+  - Fixes applied after pass 1: opened retaining walls at Meguro River (`03`) revealing reflective water gleaming under the tracks; lowered/sloped retaining walls behind real vertex-colored green embankments with grounded tree trunks; added taller sodium/LED poles and under-deck amber clearance strips on Shuto Expressway viaducts; lengthened/densified rail yard tracks; spaced `hall()` piers every `10 m` so `JY05 上野 3` signboard reads unobstructed in `05d`.
+  - Draw calls across captures: `75–93` (peak `98`), VRAM: `150.9–167.0 MB`, `0` console/page/network errors.
+- **Verification results:**
+  - `npx tsc --noEmit`: `0` errors.
+  - `npx vitest run`: `14 passed (14)`, `61 passed (61)` (`43.26s`), including byte-for-byte offline compiler rebuild, all-70-chunk `clearance.test.ts`, `loop.test.ts` (`30` stops, max error `0.203 m`), `uchimawari.test.ts`, `audio.test.ts`, and `traffic.test.ts`.
+  - `npm run build`: passed (`476 ms`; `index-HeKlTfbb.js 995.66 kB`, `282.05 kB` gzip; existing Vite chunk warning).
+  - `npm run verify:e2e` (23 tests, `6.8m`): **`22 passed, 1 failed`**, `0` console/page/network errors:
+    - `heroes` golden & rain: `59.89–60.00` FPS, `101–111` peak calls, `159–178 MB`
+    - `slice`: `60.00` FPS, `96` peak calls, `144.50 MB`
+    - `uchimawari` 3-seg golden & rain: `60.00–60.01` FPS, `101–105` peak calls, `166–178 MB`
+    - `weather` High: `60.00` FPS, `128` peak calls, `239.91 MB`
+    - `loop` High (70 chunks): `59.93` FPS, **`138` peak calls (`< 150`)**, **`259.00 MB` peak (`< 500 MB`)**
+    - `loop` Medium (70 chunks): `59.95` FPS, **`138` peak calls (`< 150`)**, **`179.85 MB` peak (`< 500 MB`)**, identical warmed attributes/textures/geometries (`10,182,764` bytes, `46` textures, `127` geometries; `178.86 → 178.88 MB`). Only failure is the pre-existing Phase 8D Keihin-Tōhoku phase-sensitive check `seen: [491, 0, 142]` in `tests/e2e/loop.e2e.ts`.

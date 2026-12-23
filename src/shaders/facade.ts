@@ -60,8 +60,12 @@ export function facade(stone: Texture) {
     .mul(mullion.mul(0.75).add(0.25))
   mat.colorNode = mix(tile.mul(frame.mul(0.78).oneMinus()), glass, pane)
   mat.roughnessNode = mix(0.84, 0.24, pane)
-  const on = smoothstep(0.52, 0.71, random.mul(0.76).add(floor.mul(0.38)))
-  const light = mix(vec3(0.44, 0.67, 0.92), vec3(1, 0.62, 0.26), floor.mul(1.42).clamp())
+  const on = smoothstep(0.49, 0.72, random.mul(0.74).add(floor.mul(0.42)))
+  const warmMix = floor.mul(1.35).add(seed.mul(0.17).sin().mul(0.28)).clamp()
+  const coolCol = vec3(0.46, 0.71, 0.96)
+  const warmCol = vec3(1.0, 0.64, 0.28)
+  const amberCol = vec3(0.95, 0.48, 0.22)
+  const light = mix(mix(coolCol, warmCol, warmMix), amberCol, random.mul(0.32))
   mat.emissiveNode = light
     .mul(on)
     .mul(night)
@@ -69,6 +73,6 @@ export function facade(stone: Texture) {
     .mul(mullion)
     .mul(shadow)
     .mul(blind.mul(0.65).oneMinus())
-    .mul(id.mul(0.82).sin().mul(0.38).add(0.61))
+    .mul(id.mul(0.82).sin().mul(0.42).add(0.64))
   return mat
 }

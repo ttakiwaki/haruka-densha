@@ -1,5 +1,6 @@
 import { Builder } from './batch'
 import { city } from './city'
+import { buildEnvironment } from './environment'
 import { Lanes } from './lanes'
 import type { Chunk, Platforms, Stop } from './route'
 import { stations } from './stations'
@@ -22,7 +23,9 @@ function prepare(chunk: Chunk, config: Config, buffers: Transferable[]) {
   const { ties, plates } = track(b, stops, lanes, platforms)
   const signs = city(b, excluded, config.roofLimits)
   stations(b, stops, platforms)
+  const env = buildEnvironment(b, lanes, stops, platforms, buffers)
   chunk.buildings = []
+  chunk.env = undefined
   chunk.rails = chunk.rails.filter((r) => r.tags.name).map((r) => ({ tags: { name: r.tags.name } }))
   return {
     id: chunk.id,
@@ -45,6 +48,7 @@ function prepare(chunk: Chunk, config: Config, buffers: Transferable[]) {
     caps: b.caps.pack(buffers),
     ties: ties.pack(buffers),
     plates: plates.pack(buffers),
+    env,
     city: signs?.pack(buffers),
     signs: b.signs.map(({ batch, station, inner }) => ({ batch: batch.pack(buffers), station, inner })),
   }

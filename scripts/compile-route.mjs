@@ -1,9 +1,11 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { loadSource, saveSource } from './source.mjs'
 import { corridor, distance, lerp, round, wrap } from './geo.mjs'
 import { buildLoop, lengthM, count, intervals, samples, step } from './loop.mjs'
 import { validate } from './validate.mjs'
 import { buildUchimawari } from './uchimawari.mjs'
+import { attachEnv } from './env-chunks.mjs'
 
 const offline = process.argv.includes('--offline'),
   refresh = process.argv.includes('--refresh')
@@ -114,6 +116,11 @@ function skylineClearance(id, cx, z, radius) {
     roofLimits[id] = Math.min(roofLimits[id] ?? 190,Math.ceil(h))
   }
 }
+const envPath = 'data/yamanote-env.json.gz'
+const envData = existsSync(envPath) ? JSON.parse(gunzipSync(readFileSync(envPath))) : null
+const envMask = envData ? attachEnv({ env: envData, chunks, xy, xz, nearest, owner, count }) : null
+const envExcluded = { green: 0, water: 0, river: 0, yard: 0, road: 0 }
+
 const spanningBuildings = []
 for (const { id, tags, outer, inner } of source.buildings) {
   const rings = outer.map((r) => r.map(xy))
@@ -121,13 +128,23 @@ for (const { id, tags, outer, inner } of source.buildings) {
   if (hit.distance > 300) continue
   // Check every ring against the closed line, including the service tracks,
   // platform structures and balconies. A building may span several chunks.
-  if (rings.some(ring => {
+  let skip = false
+  for (const ring of rings) {
     const xs = ring.map(p => p[0]), ys = ring.map(p => p[1])
     const centre = [(Math.min(...xs) + Math.max(...xs))/2, (Math.min(...ys) + Math.max(...ys))/2]
     const radius = Math.hypot(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys))/2
     skylineClearance(id, centre[0], -centre[1], radius)
-    return nearest(centre).distance < radius + 25 || reserved(centre[0], centre[1], radius)
-  })) spanningBuildings.push(id)
+    if (nearest(centre).distance < radius + 25 || reserved(centre[0], centre[1], radius)) {
+      skip = true
+      continue
+    }
+    const reason = envMask?.isExcludedByEnv(centre[0], -centre[1])
+    if (reason) {
+      envExcluded[reason]++
+      skip = true
+    }
+  }
+  if (skip) spanningBuildings.push(id)
   chunks[owner(hit)].buildings.push({
     id,
     tags,
@@ -135,6 +152,7 @@ for (const { id, tags, outer, inner } of source.buildings) {
     inner: inner.map((r) => r.map((ll) => xz(xy(ll)))),
   })
 }
+if (envData) console.log('envExcluded buildings:', envExcluded)
 
 const [outer, inner] = source.lines
 const main = new Set(outer.ways),

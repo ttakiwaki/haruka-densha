@@ -4,6 +4,7 @@ import { Vector3 } from 'three/webgpu'
 import route from '../../public/route/stations.json'
 import data from '../../public/route/platforms.json'
 import { Builder } from '../../src/world/batch'
+import { buildEnvironment } from '../../src/world/environment'
 import { Lanes, height, bullet } from '../../src/world/lanes'
 import { sample, type Chunk, type Platforms } from '../../src/world/route'
 import { stations } from '../../src/world/stations'
@@ -23,6 +24,7 @@ test('no scenery fouls the swept track envelopes in all 70 chunks', () => {
     const lanes = new Lanes(chunk, route.stations, platforms, 1)
     track(b, route.stations, lanes, platforms)
     stations(b, route.stations, platforms)
+    buildEnvironment(b, lanes, route.stations, platforms, [])
     const grid = new Map<number, number[][]>()
     function key(x: number, z: number) {
       return Math.floor(x / 10) * 1000 + Math.floor(z / 10)

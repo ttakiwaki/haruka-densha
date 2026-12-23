@@ -19,9 +19,20 @@ export type Platforms = Record<
   }
 >
 export interface Knot {
+  s?: number
   x: number
   y: number
   z: number
+}
+export interface ChunkEnv {
+  green?: { k: string; r: [number, number][] }[]
+  treeRows?: [number, number][][]
+  water?: { r: [number, number][] }[]
+  rivers?: { k: 'river' | 'canal'; w: number; p: [number, number][] }[]
+  roads?: { k: string; b: boolean; l: number; w: number; p: [number, number][] }[]
+  yards?: { r: [number, number][] }[]
+  crossings?: [number, number][]
+  walls?: { k: 'retaining' | 'cliff' | 'embankment'; p: [number, number][] }[]
 }
 export interface Chunk {
   portals?: { line: 'express' | 'local'; edge: -1 | 1 }[]
@@ -32,6 +43,7 @@ export interface Chunk {
   after: Knot
   track: Knot[]
   buildings: { id: string; outer: [number, number][][]; tags: Record<string, string> }[]
+  env?: ChunkEnv
 }
 export const length = 34500
 export const span = length / 70

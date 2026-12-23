@@ -9,7 +9,10 @@ import {
 } from 'three/webgpu'
 import { Batch, type Builder } from './batch'
 
-const shades = [0xf2e9dd, 0xb6cadc, 0xfffaf7, 0xbabdc0, 0xd8bda8, 0xe3e5df]
+const shades = [
+  0xf2e9dd, 0xb6cadc, 0xfffaf7, 0xbabdc0, 0xd8bda8, 0xe3e5df,
+  0xc9b49f, 0x9fb0bd, 0xe8dfd0, 0xa89f96, 0xd2cbc2, 0xbec9c4,
+]
 
 // Cut corners in plan, keeping the same vertices on the walls and roof.
 export function bevel(points: Vector2[]) {
@@ -145,6 +148,11 @@ export function city(b: Builder, excluded: Set<string>, roofLimits: Record<strin
         if (seed % 2) {
           matrix.makeScale(0.07, 4, 0.07).setPosition(cx + 0.91, top + 3.55, cz)
           b.metal.add(matrix, 0x51565a)
+        }
+        if (radius > 3.2 && h > 16) {
+          // Rooftop elevator penthouse / stair overrun box for varied silhouettes.
+          matrix.makeScale(2.8, 2.7, 2.5).setPosition(cx - 1.2, top + 1.35, cz + 0.9)
+          b.structure.add(matrix, seed % 3 === 0 ? 0xb4b3ae : 0xd2cfc8)
         }
       }
       if (width < 5) continue

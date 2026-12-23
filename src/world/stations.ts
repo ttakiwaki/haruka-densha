@@ -128,7 +128,15 @@ function stopBoard(
   b.box(b.lamps, edgeX, 1.168, 0, 0.24, 0.018, 0.22, 0xfff4bd)
 }
 
-function innerPlatformBay(b: Builder, i: number, extendIsland: boolean, heroSkip: boolean, signs: Batch, innerSigns: Batch) {
+function innerPlatformBay(
+  b: Builder,
+  i: number,
+  extendIsland: boolean,
+  heroSkip: boolean,
+  isHall: boolean,
+  signs: Batch,
+  innerSigns: Batch,
+) {
   const { structure, metal } = b
   if (extendIsland) {
     // Extend existing right-side island [+1.525, +7.915] out to +8.975
@@ -144,28 +152,47 @@ function innerPlatformBay(b: Builder, i: number, extendIsland: boolean, heroSkip
     b.box(b.platform, 6.0875, 1.07, 0, 5.775, 0.12, 5.16, 0xede7d8)
     b.box(metal, 3.28, 1.65, 0, 0.12, 1.08, 5.06, 0x667479)
     b.box(metal, 3.28, 2.22, 0, 0.16, 0.08, 5.08, 0x424949)
-    b.box(metal, 6.0, 2.86, 0, 0.28, 3.54, 0.34, 0xdddcd2)
-    b.box(metal, 6.0, 2.51, 0, 0.31, 0.3, 0.37, 0x88c135)
+    // Skip duplicate thin metal column when hall() draws its wider structural pier at x=6.2.
+    if (!isHall) {
+      b.box(metal, 6.0, 2.86, 0, 0.28, 3.54, 0.34, 0xdddcd2)
+      b.box(metal, 6.0, 2.51, 0, 0.31, 0.3, 0.37, 0x88c135)
+    }
     if (!heroSkip) {
       b.box(b.roof, 6.0, 5.22, 0, 5.8, 0.21, 5.1, 0xbfcbd2)
       for (const s of [-1, 1])
         b.box(metal, 6.0 + s * 1.25, 4.79, 0, 2.65, 0.16, 0.2, 0xabc9bc, s * 0.25)
     }
-    if (i % 3 === 0) {
-      b.box(metal, 5.0, 2.06, 1, 0.86, 1.86, 1.6, 0xa6b1b3)
-      b.box(metal, 5.0, 3, 1, 0.94, 0.07, 1.68, 0x535d68)
+    // Platform life: vending machines (alternating red/blue JR style) and waiting benches.
+    if (i % 6 === 0 && i >= 2 && i < 42) {
+      b.box(metal, 4.35, 2.02, 0.8, 0.88, 1.82, 1.9, i % 12 === 0 ? 0xc43c32 : 0x2d6aa3)
+      b.box(b.lamps, 4.81, 2.22, 0.8, 0.05, 1.08, 1.64, 0xeef6ff)
+      b.box(metal, 4.35, 2.96, 0.8, 0.94, 0.07, 1.96, 0x3b4348)
+    } else if (i % 6 === 3 && i >= 3 && i < 42) {
+      b.box(metal, 4.85, 1.56, -0.9, 0.56, 0.07, 2.35, 0x8e6b46)
+      b.box(metal, 4.62, 1.86, -0.9, 0.07, 0.52, 2.35, 0x7c5c3a)
+      for (const lz of [-1.8, 0]) b.box(metal, 4.85, 1.34, lz, 0.44, 0.42, 0.09, 0x383e42)
     }
+    // Overhead LED next-train sign box (発車標) clear of pillar & sightlines.
+    if (i % 12 === 6 && i < 42) {
+      b.box(metal, 6.8, 3.68, 0, 1.85, 0.52, 0.16, 0x1c2226)
+      b.box(b.lamps, 6.8, 3.68, -0.09, 1.68, 0.36, 0.03, 0xffaa36)
+      b.box(b.lamps, 6.8, 3.68, 0.09, 1.68, 0.36, 0.03, 0xffaa36)
+    }
+    // Double-sided station signboard shifted to z=0.48 to clear hall() piers and columns.
     if (i % 6 === 3) {
-      b.box(metal, 6.6, 3.59, 0.24, 3.62, 1.16, 0.14, 0x252b2b)
-      for (const x of [5.48, 7.72]) b.box(metal, x, 4.37, 0.24, 0.044, 0.56, 0.044, 0x313736)
-      b.box(signs, 6.6, 3.59, 0.33, 3.52, 1.1, 1, 0xffffff)
-      b.box(innerSigns, 6.6, 3.59, 0.15, 3.52, 1.1, 1, 0xffffff, 0, Math.PI)
+      b.box(metal, 6.6, 3.59, 0.48, 3.62, 1.16, 0.14, 0x252b2b)
+      for (const x of [5.48, 7.72]) b.box(metal, x, 4.37, 0.48, 0.044, 0.56, 0.044, 0x313736)
+      b.box(signs, 6.6, 3.59, 0.57, 3.52, 1.1, 1, 0xffffff)
+      b.box(innerSigns, 6.6, 3.59, 0.39, 3.52, 1.1, 1, 0xffffff, 0, Math.PI)
     }
   }
-  // Inner-track white coping, yellow tactile strip, screen doors & edge lights.
+  // Inner-track white coping, segmented yellow tactile paving blocks, screen doors & edge lights.
   b.box(metal, 8.85, 1.14, 0, 0.22, 0.04, 5.07, 0xf1ede6)
   b.box(metal, 8.08, 1.143, 0, 0.41, 0.035, 5.07, 0xffc124)
   b.box(metal, 8.08, 1.162, 0, 0.044, 0.012, 5.07, 0xac762e)
+  for (let t = -2; t <= 2; t += 1) {
+    b.box(metal, 8.08, 1.165, t, 0.33, 0.012, 0.34, 0xe8a317)
+  }
   if (i >= 2) {
     b.box(metal, 8.67, 1.78, 0, 0.23, 1.31, 2.92, 0xe1e1d9)
     b.box(metal, 8.67, 1.66, 0, 0.13, 1.06, 5.06, 0x667479)
@@ -197,7 +224,7 @@ const hall: Module = (b, i) => {
     b.box(b.roof, x, 7.94, 0, x < 0 ? 10 : 7.6, 0.28, 5.18, 0xc4c8c3)
     b.box(b.metal, x, 7.61, 0, x < 0 ? 10 : 7.6, 0.4, 0.28, 0x5c686d)
     b.box(b.metal, x, 5.97, 0, 0.31, 3.28, 0.31, 0x656d6e)
-    if (x > 0) b.box(b.structure, x, -2.55, 0, 0.65, 14, 0.65, 0xbfc2c1)
+    if (x > 0 && i % 2 === 0) b.box(b.structure, x, -2.55, 0, 0.65, 14, 0.65, 0xbfc2c1)
     for (const sign of [-1, 1]) b.box(b.metal, x + sign * 1.23, 6.35, 0, 0.2, 3.42, 0.25, 0x798687, sign)
   }
   b.box(b.metal, 1.0, 7.89, 0, 3.49, 0.09, 0.18, 0x535e62)
@@ -248,6 +275,9 @@ export function stations(b: Builder, stops: Stop[], platforms: Platforms) {
       b.box(metal, -1.65, 1.14, 0, 0.22, 0.04, 5.07, 0xf1ede6)
       b.box(metal, -2.42, 1.143, 0, 0.41, 0.035, 5.07, 0xffc124)
       b.box(metal, -2.42, 1.162, 0, 0.044, 0.012, 5.07, 0xac762e)
+      for (let t = -2; t <= 2; t += 1) {
+        b.box(metal, -2.42, 1.165, t, 0.33, 0.012, 0.34, 0xe8a317)
+      }
       // Sliding gates, fixed housings and Yamanote line band.
       if (i < 44) {
         b.box(metal, -1.83, 1.78, 0, 0.23, 1.31, 2.92, 0xe1e1d9)
@@ -261,13 +291,25 @@ export function stations(b: Builder, stops: Stop[], platforms: Platforms) {
       b.box(metal, -1.61, 4.83, 0, 0.16, 0.35, 5.04, 0x536065)
       b.box(b.lamps, -2.28, 4.49, 0, 0.29, 0.09, 4.34, 0xfffff9)
       b.box(metal, -2.28, 4.79, 0, 0.06, 0.59, 0.06, 0x5b666b)
-      if (i % 3 === 0) {
-        // Equipment enclosure and louvres, set back from the tactile strip.
-        b.box(metal, -5.49, 2.06, 1, 0.86, 1.86, 1.6, 0xa6b1b3)
-        b.box(metal, -5.49, 3, 1, 0.94, 0.07, 1.68, 0x535d68)
-        for (let j = 0; j < 5; j++) b.box(metal, -5.05, 1.5 + j * 0.065, 1, 0.027, 0.028, 1.27, 0x596771)
+      if (i % 6 === 0 && i >= 2 && i < 42) {
+        // Vending machine with lit front panel, set back from tactile strip.
+        b.box(metal, -5.52, 2.02, 0.8, 0.88, 1.82, 1.9, i % 12 === 0 ? 0xc43c32 : 0x2d6aa3)
+        b.box(b.lamps, -5.06, 2.22, 0.8, 0.05, 1.08, 1.64, 0xeef6ff)
+        b.box(metal, -5.52, 2.96, 0.8, 0.94, 0.07, 1.96, 0x3b4348)
+      } else if (i % 6 === 3 && i >= 3 && i < 42) {
+        // Waiting bench facing track.
+        b.box(metal, -5.42, 1.56, -0.9, 0.56, 0.07, 2.35, 0x8e6b46)
+        b.box(metal, -5.66, 1.86, -0.9, 0.07, 0.52, 2.35, 0x7c5c3a)
+        for (const lz of [-1.8, 0]) b.box(metal, -5.42, 1.34, lz, 0.44, 0.42, 0.09, 0x383e42)
+      }
+      if (i % 12 === 6 && i < 42) {
+        // Overhead LED next-train sign box (発車標).
+        b.box(metal, -3.55, 3.68, 0, 1.85, 0.52, 0.16, 0x1c2226)
+        b.box(b.lamps, -3.55, 3.68, 0.09, 1.68, 0.36, 0.03, 0xffaa36)
+        b.box(b.lamps, -3.55, 3.68, -0.09, 1.68, 0.36, 0.03, 0xffaa36)
       }
       const isHero = hero(b, stop.code, i)
+      const isHall = !isHero && stop.code !== 'JY03' && spec.style === 'hall'
       if (!isHero) styles[stop.code === 'JY03' ? 'island' : spec.style](b, i)
       if (i % 6 === 3) {
         hasSign = true
@@ -285,7 +327,7 @@ export function stations(b: Builder, stops: Stop[], platforms: Platforms) {
           hasSign = true
           hasInnerSign = true
         }
-        innerPlatformBay(b, i, !!spec.right, isHero, signs, innerSigns)
+        innerPlatformBay(b, i, !!spec.right, isHero, isHall, signs, innerSigns)
         b.side = spec.right ? -1 : 1
       }
     }

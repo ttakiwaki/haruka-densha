@@ -1,7 +1,22 @@
-import { Group, InstancedMesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CylinderGeometry,
+  Group,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Vector3,
+} from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Lanes } from './lanes'
 import { mount } from './batch'
 import { citySign } from './city'
+import { createEnvMaterials, type EnvMaterials } from './envMaterials'
+import type { MeshBuffers } from './envGeometry'
 import type { Prepared } from './scenery.worker'
 import type { Materials } from './materials'
 import {
@@ -68,7 +83,28 @@ function build(
   // already baked into the procedural ballast surface.
   for (const mesh of detail.children) mesh.castShadow = false
   root.add(detail)
-  return { root, position, detail, chunk, lanes }
+  const envMats = sharedEnvMaterials()
+  if (data.env.ground) {
+    const g = buildVertexMesh(data.env.ground, envMats.ground, true)
+    root.add(g)
+  }
+  if (data.env.water) {
+    const w = buildVertexMesh(data.env.water, envMats.water, true)
+    root.add(w)
+  }
+  let trees: InstancedMesh | undefined
+  if (data.env.trees.colors.length) {
+    trees = new InstancedMesh(sharedTreeGeometry(), envMats.trees, data.env.trees.colors.length / 3)
+    trees.instanceMatrix = new InstancedBufferAttribute(data.env.trees.transforms, 16)
+    trees.instanceColor = new InstancedBufferAttribute(data.env.trees.colors, 3)
+    trees.computeBoundingSphere()
+    trees.castShadow = false
+    trees.receiveShadow = false
+    trees.userData.sharedGeometry = true
+    trees.userData.sharedMaterial = true
+    root.add(trees)
+  }
+  return { root, position, detail, trees, chunk, lanes }
 }
 
 let cachedMarkerMaterial: MeshBasicMaterial | undefined
@@ -77,15 +113,52 @@ function sharedMarkerMaterial() {
   return cachedMarkerMaterial
 }
 
+let cachedEnvMats: EnvMaterials | undefined
+function sharedEnvMaterials() {
+  if (!cachedEnvMats) cachedEnvMats = createEnvMaterials()
+  return cachedEnvMats
+}
+
+let cachedTreeGeo: BufferGeometry | undefined
+function sharedTreeGeometry() {
+  if (!cachedTreeGeo) {
+    const crown = new IcosahedronGeometry(1, 0)
+    cachedTreeGeo = mergeGeometries([
+      crown.clone().scale(0.86, 0.62, 0.84).translate(0, 0.22, 0),
+      new CylinderGeometry(0.055, 0.12, 1.25, 5, 1, true).toNonIndexed().translate(0, -0.62, 0),
+      crown.clone().scale(0.62, 0.44, 0.58).translate(0.42, -0.04, 0.16),
+      crown.clone().scale(0.56, 0.5, 0.5).translate(-0.32, 0.08, -0.44),
+    ])!
+  }
+  return cachedTreeGeo
+}
+
+function buildVertexMesh(buf: MeshBuffers, material: EnvMaterials['ground'], receiveShadow: boolean) {
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new BufferAttribute(buf.pos, 3))
+  geo.setAttribute('color', new BufferAttribute(buf.col, 3))
+  geo.setIndex(new BufferAttribute(buf.idx, 1))
+  geo.computeVertexNormals()
+  geo.computeBoundingSphere()
+  const mesh = new Mesh(geo, material)
+  mesh.castShadow = false
+  mesh.receiveShadow = receiveShadow
+  mesh.userData.sharedMaterial = true
+  return mesh
+}
+
 export function release(root: Group) {
   root.removeFromParent()
   root.traverse((object) => {
-    if (!(object instanceof InstancedMesh)) return
-    object.dispose()
-    object.geometry.dispose()
-    if (object.material instanceof MeshBasicMaterial && !object.userData.sharedMaterial) {
-      object.material.map?.dispose()
-      object.material.dispose()
+    if (object instanceof InstancedMesh) {
+      object.dispose()
+      if (!object.userData.sharedGeometry) object.geometry.dispose()
+      if (object.material instanceof MeshBasicMaterial && !object.userData.sharedMaterial) {
+        object.material.map?.dispose()
+        object.material.dispose()
+      }
+    } else if (object instanceof Mesh && object.userData.sharedMaterial) {
+      object.geometry.dispose()
     }
   })
 }
@@ -231,5 +304,6 @@ export class Stream {
     // Keep distant chunks resident beyond the preset visibility range.
     node.root.visible = delta < span / 2 + this.range && delta > -span / 2 - 80
     node.detail.visible = Math.abs(delta) < span / 2 + 180
+    if (node.trees) node.trees.visible = delta < span / 2 + 950 && delta > -span / 2 - 120
   }
 }
