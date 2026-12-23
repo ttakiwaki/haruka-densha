@@ -3,7 +3,6 @@
 </p>
 
 <h1 align="center">
-  <img src="public/logo.png" alt="Haruka logo" width="36" valign="middle" />
   Haruka
 </h1>
 
